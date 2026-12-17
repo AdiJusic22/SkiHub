@@ -1,0 +1,24 @@
+services:
+  database:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in .env}
+    ports:
+      - "${SQL_PORT:-1433}:1433"
+    volumes:
+      - sql_data:/var/opt/mssql
+  api:
+    build:
+      context: .
+      dockerfile: src/SkiHub.Api/Dockerfile
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      DATABASE_CONNECTION: ${DATABASE_CONNECTION:?Set DATABASE_CONNECTION in .env}
+      JWT_KEY: ${JWT_KEY:?Set JWT_KEY in .env}
+    ports:
+      - "${API_PORT:-5000}:8080"
+    depends_on:
+      - database
+volumes:
+  sql_data:

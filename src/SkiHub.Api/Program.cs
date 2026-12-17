@@ -1,0 +1,59 @@
+using System.Security.Claims;
+using System.Text;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
+using SkiHub.Api.Data;
+using SkiHub.Api.Security;
+using SkiHub.Api.Catalog;
+
+var builder = WebApplication.CreateBuilder(args);
+var connectionString = builder.Configuration["DATABASE_CONNECTION"]
+    ?? throw new InvalidOperationException("DATABASE_CONNECTION is required.");
+var jwtKey = builder.Configuration["JWT_KEY"]
+    ?? throw new InvalidOperationException("JWT_KEY is required.");
+if (Encoding.UTF8.GetByteCount(jwtKey) < 32)
+    throw new InvalidOperationException("JWT_KEY must contain at least 32 bytes.");
+
+builder.Services.AddDbContext<SkiHubDbContext>(options => options.UseSqlServer(connectionString));
+builder.Services.AddScoped<IPasswordHasher<AppUser>, PasswordHasher<AppUser>>();
+builder.Services.AddScoped<AuthService>();
+builder.Services.AddScoped<ProfileService>();
+builder.Services.AddScoped<CatalogService>();
+builder.Services.AddControllers();
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
+{
+    options.TokenValidationParameters = new TokenValidationParameters
+    {
+        ValidateIssuer = true, ValidIssuer = "SkiHub",
+        ValidateAudience = true, ValidAudience = "SkiHub",
+        ValidateIssuerSigningKey = true,
+        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
+        ValidateLifetime = true, ClockSkew = TimeSpan.Zero
+    };
+    options.Events = new JwtBearerEvents
+    {
+        OnTokenValidated = async context =>
+        {
+            var principal = context.Principal;
+            if (!int.TryParse(principal?.FindFirstValue(ClaimTypes.NameIdentifier), out var userId) ||
+                !int.TryParse(principal?.FindFirstValue("token_version"), out var tokenVersion))
+            {
+                context.Fail("Invalid token.");
+                return;
+            }
+            var db = context.HttpContext.RequestServices.GetRequiredService<SkiHubDbContext>();
+            var role = principal?.FindFirstValue(ClaimTypes.Role);
+            if (role is null || !await db.Users.AnyAsync(u => u.Id == userId && u.IsActive && u.TokenVersion == tokenVersion && u.Role.Name == role))
+                context.Fail("Session is no longer valid.");
+        }
+    };
+});
+builder.Services.AddAuthorization();
+var app = builder.Build();
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapControllers();
+app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+app.Run();

@@ -1,0 +1,8 @@
+**/bin/
+**/obj/
+.dotnet/
+.env
+.vs/
+*.docx
+~$*
+RSII_Upute_za_izradu_seminarskog_rada_2025_26.pdf

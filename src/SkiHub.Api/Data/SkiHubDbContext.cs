@@ -1,0 +1,63 @@
+using Microsoft.EntityFrameworkCore;
+
+namespace SkiHub.Api.Data;
+
+public class SkiHubDbContext(DbContextOptions<SkiHubDbContext> options) : DbContext(options)
+{
+    public DbSet<AppUser> Users => Set<AppUser>();
+    public DbSet<UserRole> UserRoles => Set<UserRole>();
+    public DbSet<Category> Categories => Set<Category>();
+    public DbSet<Brand> Brands => Set<Brand>();
+    public DbSet<SkiResort> SkiResorts => Set<SkiResort>();
+    public DbSet<Shop> Shops => Set<Shop>();
+    public DbSet<Product> Products => Set<Product>();
+    public DbSet<ProductVariant> ProductVariants => Set<ProductVariant>();
+    public DbSet<EquipmentUnit> EquipmentUnits => Set<EquipmentUnit>();
+    public DbSet<ResortDailyCapacity> ResortDailyCapacities => Set<ResortDailyCapacity>();
+
+    protected override void OnModelCreating(ModelBuilder model)
+    {
+        model.Entity<AppUser>().Property(x => x.Email).HasMaxLength(256).IsRequired();
+        model.Entity<AppUser>().Property(x => x.NormalizedEmail).HasMaxLength(256).IsRequired();
+        model.Entity<AppUser>().HasIndex(x => x.NormalizedEmail).IsUnique();
+        model.Entity<AppUser>().Property(x => x.FirstName).HasMaxLength(100).IsRequired();
+        model.Entity<AppUser>().Property(x => x.LastName).HasMaxLength(100).IsRequired();
+        model.Entity<AppUser>().Property(x => x.PasswordHash).HasMaxLength(512).IsRequired();
+        model.Entity<UserRole>().Property(x => x.Name).HasMaxLength(50).IsRequired();
+        model.Entity<UserRole>().HasIndex(x => x.Name).IsUnique();
+        model.Entity<UserRole>().HasData(
+            new UserRole { Id = 1, Name = RoleNames.Customer },
+            new UserRole { Id = 2, Name = RoleNames.Admin },
+            new UserRole { Id = 3, Name = RoleNames.RentalEmployee },
+            new UserRole { Id = 4, Name = RoleNames.TicketOperator });
+        model.Entity<AppUser>().Property(x => x.RoleId).HasDefaultValue(1);
+        model.Entity<AppUser>().HasOne(x => x.Role).WithMany().HasForeignKey(x => x.RoleId).OnDelete(DeleteBehavior.Restrict);
+        model.Entity<Category>().Property(x => x.Name).HasMaxLength(120).IsRequired();
+        model.Entity<Category>().HasData(
+            new Category { Id = 1, Name = "Skije" },
+            new Category { Id = 2, Name = "Pancerice" },
+            new Category { Id = 3, Name = "Kacige" },
+            new Category { Id = 4, Name = "Štapovi" },
+            new Category { Id = 5, Name = "Rukavice" },
+            new Category { Id = 6, Name = "Brile" });
+        model.Entity<Brand>().Property(x => x.Name).HasMaxLength(120).IsRequired();
+        model.Entity<SkiResort>().Property(x => x.Name).HasMaxLength(160).IsRequired();
+        model.Entity<Shop>().Property(x => x.Name).HasMaxLength(160).IsRequired();
+        model.Entity<Shop>().HasOne(x => x.SkiResort).WithMany().HasForeignKey(x => x.SkiResortId).OnDelete(DeleteBehavior.Restrict);
+        model.Entity<Product>().Property(x => x.Name).HasMaxLength(200).IsRequired();
+        model.Entity<Product>().HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
+        model.Entity<Product>().HasOne(x => x.Brand).WithMany().HasForeignKey(x => x.BrandId).OnDelete(DeleteBehavior.Restrict);
+        model.Entity<ProductVariant>().Property(x => x.Sku).HasMaxLength(80).IsRequired();
+        model.Entity<ProductVariant>().HasIndex(x => x.Sku).IsUnique();
+        model.Entity<ProductVariant>().Property(x => x.SalePrice).HasPrecision(18, 2);
+        model.Entity<ProductVariant>().ToTable(t => { t.HasCheckConstraint("CK_ProductVariant_Price", "[SalePrice] >= 0"); t.HasCheckConstraint("CK_ProductVariant_Stock", "[SaleStock] >= 0"); });
+        model.Entity<ProductVariant>().HasOne(x => x.Product).WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
+        model.Entity<EquipmentUnit>().Property(x => x.InventoryCode).HasMaxLength(80).IsRequired();
+        model.Entity<EquipmentUnit>().HasIndex(x => x.InventoryCode).IsUnique();
+        model.Entity<EquipmentUnit>().HasOne(x => x.ProductVariant).WithMany().HasForeignKey(x => x.ProductVariantId).OnDelete(DeleteBehavior.Restrict);
+        model.Entity<EquipmentUnit>().HasOne(x => x.Shop).WithMany().HasForeignKey(x => x.ShopId).OnDelete(DeleteBehavior.Restrict);
+        model.Entity<ResortDailyCapacity>().HasIndex(x => new { x.SkiResortId, x.Date }).IsUnique();
+        model.Entity<ResortDailyCapacity>().HasOne(x => x.SkiResort).WithMany().HasForeignKey(x => x.SkiResortId).OnDelete(DeleteBehavior.Restrict);
+        model.Entity<ResortDailyCapacity>().ToTable(t => t.HasCheckConstraint("CK_Capacity_Range", "[Capacity] >= 0 AND [Reserved] >= 0 AND [Reserved] <= [Capacity]"));
+    }
+}
