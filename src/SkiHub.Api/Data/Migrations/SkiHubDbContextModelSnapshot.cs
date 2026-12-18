@@ -144,6 +144,27 @@ namespace SkiHub.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("SkiHub.Api.Data.EquipmentSize", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("EquipmentSizes");
+                });
+
             modelBuilder.Entity("SkiHub.Api.Data.EquipmentUnit", b =>
                 {
                     b.Property<int>("Id")
@@ -224,6 +245,9 @@ namespace SkiHub.Api.Data.Migrations
                     b.Property<int>("SaleStock")
                         .HasColumnType("int");
 
+                    b.Property<int?>("SizeId")
+                        .HasColumnType("int");
+
                     b.Property<string>("Sku")
                         .IsRequired()
                         .HasMaxLength(80)
@@ -232,6 +256,8 @@ namespace SkiHub.Api.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ProductId");
+
+                    b.HasIndex("SizeId");
 
                     b.HasIndex("Sku")
                         .IsUnique();
@@ -416,7 +442,14 @@ namespace SkiHub.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("SkiHub.Api.Data.EquipmentSize", "Size")
+                        .WithMany()
+                        .HasForeignKey("SizeId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Product");
+
+                    b.Navigation("Size");
                 });
 
             modelBuilder.Entity("SkiHub.Api.Data.ResortDailyCapacity", b =>

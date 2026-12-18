@@ -33,7 +33,42 @@ public sealed class CatalogController(CatalogService catalog) : ControllerBase
             : CreatedAtAction(nameof(Get), new { id }, new { id });
     }
 
-    [HttpGet("categories")]
+    [HttpPut("products/{id:int}")]
+    [Authorize(Roles = RoleNames.Admin)]
+    public async Task<IActionResult> Update(int id, ProductRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.Name)) return BadRequest(new { message = "Naziv proizvoda je obavezan." });
+        var (found, error) = await catalog.UpdateAsync(id, request);
+        return !found ? NotFound() : error is not null ? BadRequest(new { message = error }) : NoContent();
+    }
+
+    [HttpGet("{type:regex(^(categories|brands)$)}")]
     public async Task<IActionResult> Categories([FromQuery, Range(1, int.MaxValue)] int page = 1,
-        [FromQuery, Range(1, 100)] int pageSize = 20) => Ok(await catalog.CategoriesAsync(page, pageSize));
+        [FromQuery, Range(1, 100)] int pageSize = 20, [FromQuery, MaxLength(100)] string? search = null,
+        [FromRoute] string type = "categories") => Ok(await catalog.LookupsAsync(type == "categories", search, page, pageSize));
+
+    [HttpPost("{type:regex(^(categories|brands)$)}")]
+    [Authorize(Roles = RoleNames.Admin)]
+    public async Task<IActionResult> CreateLookup(string type, LookupRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.Name)) return BadRequest(new { message = "Naziv je obavezan." });
+        var id = await catalog.CreateLookupAsync(type == "categories", request.Name);
+        return StatusCode(StatusCodes.Status201Created, new { id });
+    }
+
+    [HttpPut("{type:regex(^(categories|brands)$)}/{id:int}")]
+    [Authorize(Roles = RoleNames.Admin)]
+    public async Task<IActionResult> UpdateLookup(string type, int id, LookupRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.Name)) return BadRequest(new { message = "Naziv je obavezan." });
+        return await catalog.UpdateLookupAsync(type == "categories", id, request.Name) ? NoContent() : NotFound();
+    }
+
+    [HttpDelete("{type:regex(^(categories|brands)$)}/{id:int}")]
+    [Authorize(Roles = RoleNames.Admin)]
+    public async Task<IActionResult> DeleteLookup(string type, int id)
+    {
+        var (found, inUse) = await catalog.DeleteLookupAsync(type == "categories", id);
+        return !found ? NotFound() : inUse ? Conflict(new { message = "Zapis se koristi na proizvodima i ne može se obrisati." }) : NoContent();
+    }
 }

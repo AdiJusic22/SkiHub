@@ -10,7 +10,7 @@ Pokrenite `docker compose up --build -d`. API endpoint za provjeru rada je http:
 
 Migracije dodaju početne kategorije opreme. Preostali testni podaci i provjera cijelog sistema tek slijede.
 
-Katalog trenutno podržava prijavljene korisnike: `GET /api/catalog/products` (pretraga po nazivu, kategoriji i brendu uz paginaciju), `GET /api/catalog/products/{id}` i `GET /api/catalog/categories`. `POST /api/catalog/products` ograničen je na administratora. Upravljanje brendovima, uređivanje proizvoda, slike, varijante i filteri po cijeni i veličini još nisu implementirani.
+Katalog podržava pretragu proizvoda i šifrarnika uz paginaciju. Administrator može dodavati i uređivati proizvode, njihove varijante i prodajne zalihe, te upravljati kategorijama, brendovima i veličinama. Šifrarnik koji je u upotrebi ne može se obrisati. Prije unosa varijante potrebno je dodati veličinu; SKU mora biti jedinstven. Slike, filteri po cijeni i veličini te upravljanje fizičkim jedinicama za najam još nisu implementirani.
 
 ## Desktop prijava
 

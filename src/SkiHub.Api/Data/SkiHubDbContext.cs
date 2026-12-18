@@ -8,6 +8,7 @@ public class SkiHubDbContext(DbContextOptions<SkiHubDbContext> options) : DbCont
     public DbSet<UserRole> UserRoles => Set<UserRole>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Brand> Brands => Set<Brand>();
+    public DbSet<EquipmentSize> EquipmentSizes => Set<EquipmentSize>();
     public DbSet<SkiResort> SkiResorts => Set<SkiResort>();
     public DbSet<Shop> Shops => Set<Shop>();
     public DbSet<Product> Products => Set<Product>();
@@ -41,6 +42,8 @@ public class SkiHubDbContext(DbContextOptions<SkiHubDbContext> options) : DbCont
             new Category { Id = 5, Name = "Rukavice" },
             new Category { Id = 6, Name = "Brile" });
         model.Entity<Brand>().Property(x => x.Name).HasMaxLength(120).IsRequired();
+        model.Entity<EquipmentSize>().Property(x => x.Name).HasMaxLength(120).IsRequired();
+        model.Entity<EquipmentSize>().HasIndex(x => x.Name).IsUnique();
         model.Entity<SkiResort>().Property(x => x.Name).HasMaxLength(160).IsRequired();
         model.Entity<Shop>().Property(x => x.Name).HasMaxLength(160).IsRequired();
         model.Entity<Shop>().HasOne(x => x.SkiResort).WithMany().HasForeignKey(x => x.SkiResortId).OnDelete(DeleteBehavior.Restrict);
@@ -49,6 +52,7 @@ public class SkiHubDbContext(DbContextOptions<SkiHubDbContext> options) : DbCont
         model.Entity<Product>().HasOne(x => x.Brand).WithMany().HasForeignKey(x => x.BrandId).OnDelete(DeleteBehavior.Restrict);
         model.Entity<ProductVariant>().Property(x => x.Sku).HasMaxLength(80).IsRequired();
         model.Entity<ProductVariant>().HasIndex(x => x.Sku).IsUnique();
+        model.Entity<ProductVariant>().HasOne(x => x.Size).WithMany().HasForeignKey(x => x.SizeId).OnDelete(DeleteBehavior.Restrict);
         model.Entity<ProductVariant>().Property(x => x.SalePrice).HasPrecision(18, 2);
         model.Entity<ProductVariant>().ToTable(t => { t.HasCheckConstraint("CK_ProductVariant_Price", "[SalePrice] >= 0"); t.HasCheckConstraint("CK_ProductVariant_Stock", "[SaleStock] >= 0"); });
         model.Entity<ProductVariant>().HasOne(x => x.Product).WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);

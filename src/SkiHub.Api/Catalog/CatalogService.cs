@@ -22,7 +22,11 @@ public sealed class ProductRequest
 
 public sealed record ProductResponse(int Id, string Name, int CategoryId, string Category, int BrandId, string Brand);
 public sealed record PagedResponse<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalCount);
-public sealed record LookupResponse(int Id, string Name);
+public sealed class LookupResponse { public int Id { get; init; } public string Name { get; init; } = ""; }
+public sealed class LookupRequest
+{
+    [Required, MaxLength(120)] public string Name { get; set; } = "";
+}
 
 public sealed class CatalogService(SkiHubDbContext db)
 {
@@ -59,13 +63,62 @@ public sealed class CatalogService(SkiHubDbContext db)
         return (product.Id, null);
     }
 
-    public async Task<PagedResponse<LookupResponse>> CategoriesAsync(int page, int pageSize)
+    public async Task<(bool Found, string? Error)> UpdateAsync(int id, ProductRequest request)
     {
-        var query = db.Categories.AsNoTracking();
+        var product = await db.Products.FindAsync(id);
+        if (product is null) return (false, null);
+        if (!await db.Categories.AnyAsync(x => x.Id == request.CategoryId)) return (true, "Odabrana kategorija ne postoji.");
+        if (!await db.Brands.AnyAsync(x => x.Id == request.BrandId)) return (true, "Odabrani brend ne postoji.");
+        product.Name = request.Name.Trim();
+        product.CategoryId = request.CategoryId;
+        product.BrandId = request.BrandId;
+        await db.SaveChangesAsync();
+        return (true, null);
+    }
+
+    public async Task<PagedResponse<LookupResponse>> LookupsAsync(bool categories, string? search, int page, int pageSize)
+    {
+        IQueryable<LookupResponse> query = categories
+            ? db.Categories.AsNoTracking().Select(x => new LookupResponse { Id = x.Id, Name = x.Name })
+            : db.Brands.AsNoTracking().Select(x => new LookupResponse { Id = x.Id, Name = x.Name });
+        if (!string.IsNullOrWhiteSpace(search)) query = query.Where(x => x.Name.Contains(search.Trim()));
         var count = await query.CountAsync();
         var skip = (long)(page - 1) * pageSize;
         var items = skip >= count ? [] : await query.OrderBy(c => c.Name).ThenBy(c => c.Id)
-            .Skip((int)skip).Take(pageSize).Select(c => new LookupResponse(c.Id, c.Name)).ToListAsync();
+            .Skip((int)skip).Take(pageSize).ToListAsync();
         return new(items, page, pageSize, count);
+    }
+
+    public async Task<int> CreateLookupAsync(bool categories, string name)
+    {
+        if (categories) { var item = new Category { Name = name.Trim() }; db.Categories.Add(item); await db.SaveChangesAsync(); return item.Id; }
+        var brand = new Brand { Name = name.Trim() }; db.Brands.Add(brand); await db.SaveChangesAsync(); return brand.Id;
+    }
+
+    public async Task<bool> UpdateLookupAsync(bool categories, int id, string name)
+    {
+        if (categories) { var item = await db.Categories.FindAsync(id); if (item is null) return false; item.Name = name.Trim(); }
+        else { var item = await db.Brands.FindAsync(id); if (item is null) return false; item.Name = name.Trim(); }
+        await db.SaveChangesAsync(); return true;
+    }
+
+    public async Task<(bool Found, bool InUse)> DeleteLookupAsync(bool categories, int id)
+    {
+        if (categories)
+        {
+            var item = await db.Categories.FindAsync(id); if (item is null) return (false, false);
+            if (await db.Products.AnyAsync(x => x.CategoryId == id)) return (true, true);
+            db.Categories.Remove(item);
+        }
+        else
+        {
+            var item = await db.Brands.FindAsync(id); if (item is null) return (false, false);
+            if (await db.Products.AnyAsync(x => x.BrandId == id)) return (true, true);
+            db.Brands.Remove(item);
+        }
+        try { await db.SaveChangesAsync(); }
+        catch (DbUpdateException ex) when (ex.InnerException is Microsoft.Data.SqlClient.SqlException { Number: 547 })
+        { return (true, true); }
+        return (true, false);
     }
 }

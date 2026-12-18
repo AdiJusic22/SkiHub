@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:material_ui/material_ui.dart';
+part 'catalog.dart';
+part 'variants.dart';
 
 const apiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',
@@ -28,8 +30,9 @@ class SkiHubApp extends StatelessWidget {
 }
 
 class ApiException implements Exception {
-  ApiException(this.message);
+  ApiException(this.message, [this.statusCode]);
   final String message;
+  final int? statusCode;
 }
 
 class SkiHubApi {
@@ -37,7 +40,7 @@ class SkiHubApi {
   String? _token;
 
   Future<Map<String, dynamic>> _request(String method, String path,
-      {Map<String, String>? body}) async {
+      {Map<String, dynamic>? body}) async {
     try {
       final request = await _client.openUrl(method, Uri.parse('$apiBaseUrl$path'));
       request.headers.contentType = ContentType.json;
@@ -47,7 +50,7 @@ class SkiHubApi {
       final text = await response.transform(utf8.decoder).join();
       final data = text.isEmpty ? <String, dynamic>{} : jsonDecode(text) as Map<String, dynamic>;
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw ApiException(data['message'] as String? ?? 'Zahtjev nije uspio. Pokušajte ponovo.');
+        throw ApiException(data['message'] as String? ?? 'Zahtjev nije uspio. Pokušajte ponovo.', response.statusCode);
       }
       return data;
     } on SocketException {
@@ -143,20 +146,7 @@ class _LoginPageState extends State<LoginPage> {
   @override
   Widget build(BuildContext context) {
     if (_name != null) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('SkiHub administracija'), actions: [
-          TextButton.icon(onPressed: _busy ? null : _logout,
-            icon: const Icon(Icons.logout), label: const Text('Odjavi se')),
-          const SizedBox(width: 16),
-        ]),
-        body: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.landscape, size: 72, color: Color(0xff146589)),
-          const SizedBox(height: 16),
-          Text('Dobro došli, $_name', style: Theme.of(context).textTheme.headlineSmall),
-          const SizedBox(height: 8),
-          const Text('Prijavljeni ste u administraciju SkiHub-a.'),
-        ])),
-      );
+      return CatalogPage(api: _api, name: _name!, onLogout: _busy ? null : _logout);
     }
     return Scaffold(
       backgroundColor: const Color(0xffeef4f7),
