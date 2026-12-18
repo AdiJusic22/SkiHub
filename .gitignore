@@ -3,6 +3,10 @@
 .dotnet/
 .env
 .vs/
+.dart_tool/
+.flutter-plugins-dependencies
+**/build/
+.admin-credentials.txt
 *.docx
 ~$*
 RSII_Upute_za_izradu_seminarskog_rada_2025_26.pdf

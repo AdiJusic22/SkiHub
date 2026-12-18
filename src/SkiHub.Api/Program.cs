@@ -52,6 +52,12 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
 });
 builder.Services.AddAuthorization();
 var app = builder.Build();
+if (args.Length == 1 && args[0] == "--seed-admin")
+{
+    using var scope = app.Services.CreateScope();
+    await AdminSeeder.CreateAsync(scope.ServiceProvider, app.Configuration);
+    return;
+}
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();

@@ -1,6 +1,6 @@
 # SkiHub – početna baza
 
-Ovo je početna backend struktura, ne kompletna aplikacija. Model obuhvata korisnike i njihove uloge, šifrarnike, katalog, radnje, fizičke jedinice i dnevni kapacitet. Dostupni su registracija, JWT prijava, odjava i pregled vlastitog profila. Uloge su definisane, ali administratorski račun i upravljanje ulogama još nisu napravljeni. Kupovine, najmovi, karte, plaćanja, reset lozinke, RabbitMQ i zaseban worker tek slijede.
+Ovo je početna struktura, ne kompletna aplikacija. Dostupni su registracija, JWT prijava, odjava, pregled vlastitog profila i početni Windows desktop ekran za administratorsku prijavu. Kupovine, najmovi, karte, plaćanja, upravljanje ulogama, reset lozinke, RabbitMQ i zaseban worker tek slijede.
 
 ## Pokretanje
 
@@ -10,4 +10,16 @@ Pokrenite `docker compose up --build -d`. API endpoint za provjeru rada je http:
 
 Migracije dodaju početne kategorije opreme. Preostali testni podaci i provjera cijelog sistema tek slijede.
 
-Katalog trenutno podržava prijavljene korisnike: `GET /api/catalog/products` (pretraga po nazivu, kategoriji i brendu uz paginaciju), `GET /api/catalog/products/{id}` i `GET /api/catalog/categories`. `POST /api/catalog/products` ograničen je na administratora. Administratorski račun, upravljanje brendovima, uređivanje proizvoda, slike, varijante i filteri po cijeni i veličini još nisu implementirani.
+Katalog trenutno podržava prijavljene korisnike: `GET /api/catalog/products` (pretraga po nazivu, kategoriji i brendu uz paginaciju), `GET /api/catalog/products/{id}` i `GET /api/catalog/categories`. `POST /api/catalog/products` ograničen je na administratora. Upravljanje brendovima, uređivanje proizvoda, slike, varijante i filteri po cijeni i veličini još nisu implementirani.
+
+## Desktop prijava
+
+U PowerShellu, u korijenskom folderu, pokrenite bazu: `docker compose up -d database`. Za lokalni API učitajte vrijednosti iz `.env` i zamijenite server iz `database,1433` u `localhost,1433`:
+
+```powershell
+Get-Content .env | ForEach-Object { $entry = $_ -split '=',2; if ($entry.Length -eq 2) { [Environment]::SetEnvironmentVariable($entry[0], $entry[1], 'Process') } }
+$env:DATABASE_CONNECTION = $env:DATABASE_CONNECTION.Replace('Server=database,1433','Server=localhost,1433')
+dotnet run --project src/SkiHub.Api --no-launch-profile --urls http://127.0.0.1:5000
+```
+
+U drugom terminalu pokrenite desktop aplikaciju: `cd desktop`, zatim `flutter run -d windows --dart-define=API_BASE_URL=http://127.0.0.1:5000`. Baza mora imati primijenjene migracije. Za izradu lokalnog testnog administratora pokrenite iz korijena s istim okruženjem i `SEED_ADMIN_EMAIL` i `SEED_ADMIN_PASSWORD` (najmanje osam znakova): `dotnet run --project src/SkiHub.Api --no-launch-profile -- --seed-admin`. Postojeći račun se ne mijenja.
