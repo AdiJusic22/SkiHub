@@ -12,6 +12,7 @@ public class SkiHubDbContext(DbContextOptions<SkiHubDbContext> options) : DbCont
     public DbSet<SkiResort> SkiResorts => Set<SkiResort>();
     public DbSet<Shop> Shops => Set<Shop>();
     public DbSet<Product> Products => Set<Product>();
+    public DbSet<ProductPhoto> ProductPhotos => Set<ProductPhoto>();
     public DbSet<ProductVariant> ProductVariants => Set<ProductVariant>();
     public DbSet<EquipmentUnit> EquipmentUnits => Set<EquipmentUnit>();
     public DbSet<ResortDailyCapacity> ResortDailyCapacities => Set<ResortDailyCapacity>();
@@ -50,6 +51,10 @@ public class SkiHubDbContext(DbContextOptions<SkiHubDbContext> options) : DbCont
         model.Entity<Product>().Property(x => x.Name).HasMaxLength(200).IsRequired();
         model.Entity<Product>().HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
         model.Entity<Product>().HasOne(x => x.Brand).WithMany().HasForeignKey(x => x.BrandId).OnDelete(DeleteBehavior.Restrict);
+        model.Entity<ProductPhoto>().HasKey(x => x.ProductId);
+        model.Entity<ProductPhoto>().Property(x => x.ContentType).HasMaxLength(30).IsRequired();
+        model.Entity<ProductPhoto>().Property(x => x.Data).IsRequired();
+        model.Entity<ProductPhoto>().HasOne(x => x.Product).WithOne().HasForeignKey<ProductPhoto>(x => x.ProductId).OnDelete(DeleteBehavior.Cascade);
         model.Entity<ProductVariant>().Property(x => x.Sku).HasMaxLength(80).IsRequired();
         model.Entity<ProductVariant>().HasIndex(x => x.Sku).IsUnique();
         model.Entity<ProductVariant>().HasOne(x => x.Size).WithMany().HasForeignKey(x => x.SizeId).OnDelete(DeleteBehavior.Restrict);

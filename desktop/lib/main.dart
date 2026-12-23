@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
+import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 part 'catalog.dart';
 part 'variants.dart';
+part 'dashboard.dart';
 
 const apiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',
@@ -38,6 +41,39 @@ class ApiException implements Exception {
 class SkiHubApi {
   final HttpClient _client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
   String? _token;
+
+  Future<Uint8List?> getPhoto(int productId) async {
+    try {
+      final request = await _client.getUrl(Uri.parse('$apiBaseUrl/api/catalog/products/$productId/photo'));
+      if (_token != null) request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $_token');
+      final response = await request.close().timeout(const Duration(seconds: 12));
+      if (response.statusCode == 404) { await response.drain<void>(); return null; }
+      if (response.statusCode != 200) { await response.drain<void>(); throw ApiException('Slika nije dostupna.', response.statusCode); }
+      final bytes = BytesBuilder(copy: false);
+      await for (final chunk in response) { bytes.add(chunk); }
+      return bytes.takeBytes();
+    } on SocketException { throw ApiException('Nije moguće povezati se sa serverom.'); }
+    on TimeoutException { throw ApiException('Server ne odgovara.'); }
+  }
+
+  Future<void> uploadPhoto(int productId, Uint8List bytes, String contentType) async {
+    try {
+      final request = await _client.putUrl(Uri.parse('$apiBaseUrl/api/catalog/products/$productId/photo'));
+      if (_token != null) request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $_token');
+      request.headers.contentType = ContentType.parse(contentType);
+      request.contentLength = bytes.length;
+      request.add(bytes);
+      final response = await request.close().timeout(const Duration(seconds: 12));
+      final text = await response.transform(utf8.decoder).join();
+      if (response.statusCode != 204) {
+        final body = text.isEmpty ? <String, dynamic>{} : jsonDecode(text) as Map<String, dynamic>;
+        throw ApiException(body['message'] as String? ?? 'Sliku nije moguće sačuvati.', response.statusCode);
+      }
+    } on SocketException { throw ApiException('Nije moguće povezati se sa serverom.'); }
+    on TimeoutException { throw ApiException('Server ne odgovara.'); }
+    on FormatException { throw ApiException('Server je vratio neispravan odgovor.'); }
+    on HttpException { throw ApiException('Greška u komunikaciji sa serverom.'); }
+  }
 
   Future<Map<String, dynamic>> _request(String method, String path,
       {Map<String, dynamic>? body}) async {
@@ -146,7 +182,7 @@ class _LoginPageState extends State<LoginPage> {
   @override
   Widget build(BuildContext context) {
     if (_name != null) {
-      return CatalogPage(api: _api, name: _name!, onLogout: _busy ? null : _logout);
+      return DashboardPage(api: _api, name: _name!, onLogout: _busy ? null : _logout);
     }
     return Scaffold(
       backgroundColor: const Color(0xffeef4f7),

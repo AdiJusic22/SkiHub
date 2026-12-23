@@ -17,6 +17,7 @@ class _CatalogPageState extends State<CatalogPage> {
   bool _loading = true;
   String? _error;
   List<Map<String, dynamic>> _items = [];
+  final Map<int, Future<Uint8List?>> _photos = {};
   String get _resource => ['products', 'categories', 'brands', 'sizes'][_tab];
   String get _title => ['Proizvodi', 'Kategorije', 'Brendovi', 'Veličine'][_tab];
 
@@ -103,9 +104,38 @@ class _CatalogPageState extends State<CatalogPage> {
     }
   }
 
+  Future<void> _choosePhoto(Map<String, dynamic> item) async {
+    try {
+      const group = XTypeGroup(label: 'Slike', extensions: ['jpg', 'jpeg', 'png']);
+      final file = await openFile(acceptedTypeGroups: [group]);
+      if (file == null) return;
+      if (await file.length() > 2 * 1024 * 1024) throw ApiException('Slika smije biti velika najviše 2 MB.');
+      final bytes = await file.readAsBytes();
+      final png = bytes.length >= 8 && bytes[0] == 137 && bytes[1] == 80 && bytes[2] == 78 && bytes[3] == 71 &&
+          bytes[4] == 13 && bytes[5] == 10 && bytes[6] == 26 && bytes[7] == 10;
+      final jpg = bytes.length >= 3 && bytes[0] == 255 && bytes[1] == 216 && bytes[2] == 255;
+      if (!png && !jpg) throw ApiException('Odaberite ispravnu PNG ili JPEG sliku.');
+      final id = item['id'] as int;
+      await widget.api.uploadPhoto(id, bytes, png ? 'image/png' : 'image/jpeg');
+      _photos.remove(id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Slika je sačuvana.')));
+      await _load();
+    } on ApiException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    } on FileSystemException {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Datoteku nije moguće pročitati.')));
+    }
+  }
+
+  Future<void> _showVariants(Map<String, dynamic> item) async {
+    await showDialog<void>(context: context, builder: (_) => VariantsDialog(api: widget.api, product: item));
+    if (mounted) await _load();
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('SkiHub administracija'), actions: [
+    appBar: AppBar(title: const Text('Prodaja'), actions: [
       Center(child: Text(widget.name)), const SizedBox(width: 16),
       TextButton.icon(onPressed: widget.onLogout, icon: const Icon(Icons.logout), label: const Text('Odjavi se')),
       const SizedBox(width: 16),
@@ -142,15 +172,46 @@ class _CatalogPageState extends State<CatalogPage> {
         if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
         Expanded(child: _loading ? const Center(child: CircularProgressIndicator()) : _items.isEmpty
           ? const Center(child: Text('Nema rezultata.'))
+          : _tab == 0 ? LayoutBuilder(builder: (context, constraints) {
+              final columns = (constraints.maxWidth / 270).floor().clamp(1, 4);
+              return GridView.builder(itemCount: _items.length,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: columns, mainAxisSpacing: 12, crossAxisSpacing: 12, mainAxisExtent: 300),
+                itemBuilder: (context, index) {
+                  final item = _items[index];
+                  final id = item['id'] as int;
+                  final price = item['minPrice'] as num?;
+                  return Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Expanded(child: SizedBox(width: double.infinity, child: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: item['hasPhoto'] == true
+                          ? FutureBuilder<Uint8List?>(future: _photos.putIfAbsent(id, () => widget.api.getPhoto(id)),
+                              builder: (context, snapshot) => snapshot.hasData
+                                ? Image.memory(snapshot.data!, fit: BoxFit.cover,
+                                    errorBuilder: (_, _, _) => const Center(child: Icon(Icons.broken_image_outlined, size: 42)))
+                                : const Center(child: Icon(Icons.image_outlined, size: 42)))
+                          : const ColoredBox(color: Color(0xffe9f0f3), child: Center(child: Icon(Icons.image_outlined, size: 42))),
+                      ))),
+                      const SizedBox(height: 8),
+                      Text(item['name'] as String, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium),
+                      Text('${item['category']} · ${item['brand']}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                      Text(price == null ? 'Cijena nije unesena' : 'Od ${price.toStringAsFixed(2)} EUR · zaliha: ${item['totalStock']}'),
+                      Wrap(spacing: 4, children: [
+                        TextButton(onPressed: () => _choosePhoto(item), child: const Text('Slika')),
+                        TextButton(onPressed: () => _showVariants(item), child: const Text('Varijante')),
+                        IconButton(tooltip: 'Uredi', onPressed: () => _edit(item), icon: const Icon(Icons.edit_outlined)),
+                      ]),
+                    ],
+                  )));
+                });
+            })
           : ListView.separated(itemCount: _items.length, separatorBuilder: (_, _) => const Divider(height: 1),
               itemBuilder: (context, index) {
                 final item = _items[index];
                 return ListTile(title: Text(item['name'] as String),
                   subtitle: _tab == 0 ? Text('${item['category']} · ${item['brand']}') : null,
                   trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                    if (_tab == 0) TextButton.icon(
-                      onPressed: () => showDialog<void>(context: context, builder: (_) => VariantsDialog(api: widget.api, product: item)),
-                      icon: const Icon(Icons.list_alt), label: const Text('Varijante')),
                     IconButton(tooltip: 'Uredi', onPressed: () => _edit(item), icon: const Icon(Icons.edit_outlined)),
                     if (_tab != 0) IconButton(tooltip: 'Obriši', onPressed: () => _delete(item), icon: const Icon(Icons.delete_outline)),
                   ]));

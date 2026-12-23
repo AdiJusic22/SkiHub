@@ -20,7 +20,7 @@ public sealed class ProductRequest
     [Range(1, int.MaxValue)] public int BrandId { get; set; }
 }
 
-public sealed record ProductResponse(int Id, string Name, int CategoryId, string Category, int BrandId, string Brand);
+public sealed record ProductResponse(int Id, string Name, int CategoryId, string Category, int BrandId, string Brand, decimal? MinPrice, int TotalStock, bool HasPhoto);
 public sealed record PagedResponse<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalCount);
 public sealed class LookupResponse { public int Id { get; init; } public string Name { get; init; } = ""; }
 public sealed class LookupRequest
@@ -41,14 +41,20 @@ public sealed class CatalogService(SkiHubDbContext db)
         var skip = (long)(request.Page - 1) * request.PageSize;
         var items = skip >= count ? [] : await query.OrderBy(p => p.Name).ThenBy(p => p.Id)
             .Skip((int)skip).Take(request.PageSize)
-            .Select(p => new ProductResponse(p.Id, p.Name, p.CategoryId, p.Category.Name, p.BrandId, p.Brand.Name))
+            .Select(p => new ProductResponse(p.Id, p.Name, p.CategoryId, p.Category.Name, p.BrandId, p.Brand.Name,
+                db.ProductVariants.Where(v => v.ProductId == p.Id).Min(v => (decimal?)v.SalePrice),
+                db.ProductVariants.Where(v => v.ProductId == p.Id).Sum(v => (int?)v.SaleStock) ?? 0,
+                db.ProductPhotos.Any(photo => photo.ProductId == p.Id)))
             .ToListAsync();
         return new(items, request.Page, request.PageSize, count);
     }
 
     public Task<ProductResponse?> GetAsync(int id) => db.Products.AsNoTracking()
         .Where(p => p.Id == id)
-        .Select(p => new ProductResponse(p.Id, p.Name, p.CategoryId, p.Category.Name, p.BrandId, p.Brand.Name))
+        .Select(p => new ProductResponse(p.Id, p.Name, p.CategoryId, p.Category.Name, p.BrandId, p.Brand.Name,
+            db.ProductVariants.Where(v => v.ProductId == p.Id).Min(v => (decimal?)v.SalePrice),
+            db.ProductVariants.Where(v => v.ProductId == p.Id).Sum(v => (int?)v.SaleStock) ?? 0,
+            db.ProductPhotos.Any(photo => photo.ProductId == p.Id)))
         .SingleOrDefaultAsync();
 
     public async Task<(int? Id, string? Error)> CreateAsync(ProductRequest request)

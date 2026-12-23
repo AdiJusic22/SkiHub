@@ -10,7 +10,7 @@ Pokrenite `docker compose up --build -d`. API endpoint za provjeru rada je http:
 
 Migracije dodaju početne kategorije opreme. Preostali testni podaci i provjera cijelog sistema tek slijede.
 
-Katalog podržava pretragu proizvoda i šifrarnika uz paginaciju. Administrator može dodavati i uređivati proizvode, njihove varijante i prodajne zalihe, te upravljati kategorijama, brendovima i veličinama. Šifrarnik koji je u upotrebi ne može se obrisati. Prije unosa varijante potrebno je dodati veličinu; SKU mora biti jedinstven. Slike, filteri po cijeni i veličini te upravljanje fizičkim jedinicama za najam još nisu implementirani.
+Početni dashboard prikazuje prodaju te najavljuje rentanje i ski-karte. U prodajnom katalogu administrator može dodavati i uređivati proizvode, fotografije, varijante i prodajne zalihe, te upravljati kategorijama, brendovima i veličinama. Za svaku varijantu dodaje se veličina i jedinstven SKU. Fotografija se postavlja nakon kreiranja proizvoda, odabirom dugmeta Slika na kartici; podržani su PNG i JPEG do 2 MB i 4096 × 4096 piksela. Fotografije su pohranjene u bazi, a pristup im je autorizovan. Upravljanje fizičkim jedinicama za najam, ski-kartama, narudžbama te filteri po cijeni i veličini još nisu implementirani.
 
 ## Desktop prijava
 
@@ -23,3 +23,5 @@ dotnet run --project src/SkiHub.Api --no-launch-profile --urls http://127.0.0.1:
 ```
 
 U drugom terminalu pokrenite desktop aplikaciju: `cd desktop`, zatim `flutter run -d windows --dart-define=API_BASE_URL=http://127.0.0.1:5000`. Baza mora imati primijenjene migracije. Za izradu lokalnog testnog administratora pokrenite iz korijena s istim okruženjem i `SEED_ADMIN_EMAIL` i `SEED_ADMIN_PASSWORD` (najmanje osam znakova): `dotnet run --project src/SkiHub.Api --no-launch-profile -- --seed-admin`. Postojeći račun se ne mijenja.
+
+Izgradnja Flutter Windows aplikacije koristi dodatak za izbor datoteke i na Windowsu zahtijeva podršku za simboličke veze (npr. uključen Developer Mode). Nakon preuzimanja paketa pokrenite `flutter pub get`.

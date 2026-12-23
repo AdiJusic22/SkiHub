@@ -227,6 +227,25 @@ namespace SkiHub.Api.Data.Migrations
                     b.ToTable("Products");
                 });
 
+            modelBuilder.Entity("SkiHub.Api.Data.ProductPhoto", b =>
+                {
+                    b.Property<int>("ProductId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<byte[]>("Data")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.HasKey("ProductId");
+
+                    b.ToTable("ProductPhotos");
+                });
+
             modelBuilder.Entity("SkiHub.Api.Data.ProductVariant", b =>
                 {
                     b.Property<int>("Id")
@@ -432,6 +451,17 @@ namespace SkiHub.Api.Data.Migrations
                     b.Navigation("Brand");
 
                     b.Navigation("Category");
+                });
+
+            modelBuilder.Entity("SkiHub.Api.Data.ProductPhoto", b =>
+                {
+                    b.HasOne("SkiHub.Api.Data.Product", "Product")
+                        .WithOne()
+                        .HasForeignKey("SkiHub.Api.Data.ProductPhoto", "ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Product");
                 });
 
             modelBuilder.Entity("SkiHub.Api.Data.ProductVariant", b =>
