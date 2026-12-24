@@ -8,6 +8,9 @@ using SkiHub.Api.Data;
 using SkiHub.Api.Security;
 using SkiHub.Api.Catalog;
 using SkiHub.Api.Orders;
+using SkiHub.Api.Messaging;
+using SkiHub.Api.Notifications;
+using SkiHub.Api.Rentals;
 
 var builder = WebApplication.CreateBuilder(args);
 var connectionString = builder.Configuration["DATABASE_CONNECTION"]
@@ -25,6 +28,9 @@ builder.Services.AddScoped<CatalogService>();
 builder.Services.AddScoped<VariantService>();
 builder.Services.AddScoped<ProductPhotoService>();
 builder.Services.AddScoped<OrderService>();
+builder.Services.AddSingleton<OrderEventPublisher>();
+builder.Services.AddScoped<NotificationService>();
+builder.Services.AddScoped<RentalService>();
 builder.Services.AddControllers();
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
 {

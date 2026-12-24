@@ -2,6 +2,9 @@ using System.ComponentModel.DataAnnotations;
 using System.Data;
 using Microsoft.EntityFrameworkCore;
 using SkiHub.Api.Data;
+using SkiHub.Api.Catalog;
+using SkiHub.Api.Messaging;
+using SkiHub.Contracts;
 
 namespace SkiHub.Api.Orders;
 
@@ -19,7 +22,7 @@ public sealed class OrderLineRequest
 public sealed record OrderItemResponse(int VariantId, string Product, string Sku, string Size, decimal UnitPrice, int Quantity);
 public sealed record OrderResponse(int Id, DateTime CreatedAtUtc, string Customer, string Email, OrderFulfillment Fulfillment, OrderStatus Status, string Address, decimal Total, IReadOnlyList<OrderItemResponse> Items);
 
-public sealed class OrderService(SkiHubDbContext db)
+public sealed class OrderService(SkiHubDbContext db, OrderEventPublisher publisher, ILogger<OrderService> logger)
 {
     public async Task<(OrderResponse? Order, string? Error)> PlaceAsync(int userId, PlaceOrderRequest request)
     {
@@ -49,15 +52,20 @@ public sealed class OrderService(SkiHubDbContext db)
         db.CustomerOrders.Add(order);
         await db.SaveChangesAsync();
         await tx.CommitAsync();
+        await NotifyAsync(order);
         return (await GetAsync(order.Id), null);
     }
 
-    public async Task<List<OrderResponse>> ListAsync(int? userId)
+    public async Task<PagedResponse<OrderResponse>> ListAsync(int? userId, int page, int pageSize)
     {
-        var query = db.CustomerOrders.AsNoTracking().Include(x => x.User).Include(x => x.Items).AsQueryable();
+        var query = db.CustomerOrders.AsNoTracking().AsQueryable();
         if (userId.HasValue) query = query.Where(x => x.UserId == userId.Value);
-        var entities = await query.OrderByDescending(x => x.CreatedAtUtc).ThenByDescending(x => x.Id).ToListAsync();
-        return entities.Select(ToResponse).ToList();
+        var count = await query.CountAsync();
+        var skip = (long)(page - 1) * pageSize;
+        var entities = skip >= count ? [] : await query.Include(x => x.User).Include(x => x.Items)
+            .OrderByDescending(x => x.CreatedAtUtc).ThenByDescending(x => x.Id)
+            .Skip((int)skip).Take(pageSize).ToListAsync();
+        return new(entities.Select(ToResponse).ToArray(), page, pageSize, count);
     }
 
     public async Task<OrderResponse?> GetAsync(int id, int? userId = null)
@@ -96,7 +104,21 @@ public sealed class OrderService(SkiHubDbContext db)
             await tx.CommitAsync();
         }
         else { order.Status = status; await db.SaveChangesAsync(); await tx.CommitAsync(); }
+        await NotifyAsync(order);
         return (true, null);
+    }
+
+    private async Task NotifyAsync(CustomerOrder order)
+    {
+        try
+        {
+            await publisher.PublishAsync(new OrderEvent(Guid.NewGuid().ToString("N"), order.Id, order.UserId,
+                (OrderEventStatus)order.Status, (OrderEventFulfillment)order.Fulfillment, DateTime.UtcNow));
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Order {OrderId} was saved but its notification event could not be published", order.Id);
+        }
     }
 
     private static OrderResponse ToResponse(CustomerOrder x) => new(x.Id, x.CreatedAtUtc,

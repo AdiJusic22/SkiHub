@@ -10,9 +10,10 @@ public sealed class VariantRequest
     [Required, MaxLength(80)] public string Sku { get; set; } = "";
     [Required, Range(1, int.MaxValue)] public int? SizeId { get; set; }
     [Required, Range(typeof(decimal), "0", "9999999999999999.99")] public decimal? SalePrice { get; set; }
+    [Range(typeof(decimal), "0", "9999999999999999.99")] public decimal RentalDailyRate { get; set; }
     [Required, Range(0, int.MaxValue)] public int? SaleStock { get; set; }
 }
-public sealed record VariantResponse(int Id, int ProductId, string Sku, int? SizeId, string? Size, decimal SalePrice, int SaleStock);
+public sealed record VariantResponse(int Id, int ProductId, string Sku, int? SizeId, string? Size, decimal SalePrice, decimal RentalDailyRate, int SaleStock);
 
 public sealed class VariantService(SkiHubDbContext db)
 {
@@ -25,7 +26,7 @@ public sealed class VariantService(SkiHubDbContext db)
         var skip = (long)(page - 1) * pageSize;
         var items = skip >= count ? [] : await query.OrderBy(x => x.Sku).ThenBy(x => x.Id)
             .Skip((int)skip).Take(pageSize)
-            .Select(x => new VariantResponse(x.Id, x.ProductId, x.Sku, x.SizeId, x.Size == null ? null : x.Size.Name, x.SalePrice, x.SaleStock)).ToListAsync();
+            .Select(x => new VariantResponse(x.Id, x.ProductId, x.Sku, x.SizeId, x.Size == null ? null : x.Size.Name, x.SalePrice, x.RentalDailyRate, x.SaleStock)).ToListAsync();
         return new(items, page, pageSize, count);
     }
 
@@ -49,7 +50,7 @@ public sealed class VariantService(SkiHubDbContext db)
             variant = new ProductVariant { ProductId = productId, Sku = sku };
             db.ProductVariants.Add(variant);
         }
-        variant.Sku = sku; variant.SizeId = request.SizeId; variant.SalePrice = request.SalePrice.Value; variant.SaleStock = request.SaleStock!.Value;
+        variant.Sku = sku; variant.SizeId = request.SizeId; variant.SalePrice = request.SalePrice.Value; variant.RentalDailyRate = request.RentalDailyRate; variant.SaleStock = request.SaleStock!.Value;
         try { await db.SaveChangesAsync(); }
         catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2601 or 2627 })
         { return (true, null, "SKU već postoji."); }

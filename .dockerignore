@@ -1,0 +1,15 @@
+.git
+.env
+.env.*
+!.env.example
+**/bin
+**/obj
+**/.dart_tool
+**/build
+.dotnet
+desktop
+*.docx
+*.pdf
+*.zip
+*.user
+*.suo

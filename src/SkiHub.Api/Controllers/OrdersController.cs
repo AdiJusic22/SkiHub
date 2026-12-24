@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SkiHub.Api.Data;
@@ -21,11 +22,12 @@ public sealed class OrdersController(OrderService orders) : ControllerBase
     }
 
     [HttpGet]
-    public async Task<IActionResult> List()
+    public async Task<IActionResult> List([FromQuery, Range(1, int.MaxValue)] int page = 1,
+        [FromQuery, Range(1, 100)] int pageSize = 20)
     {
         var isAdmin = User.IsInRole(RoleNames.Admin);
         int? userId = isAdmin ? null : int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-        return Ok(await orders.ListAsync(userId));
+        return Ok(await orders.ListAsync(userId, page, pageSize));
     }
 
     [HttpGet("{id:int}")]

@@ -16,7 +16,9 @@ public class SkiHubDbContext(DbContextOptions<SkiHubDbContext> options) : DbCont
     public DbSet<ProductVariant> ProductVariants => Set<ProductVariant>();
     public DbSet<CustomerOrder> CustomerOrders => Set<CustomerOrder>();
     public DbSet<CustomerOrderItem> CustomerOrderItems => Set<CustomerOrderItem>();
+    public DbSet<UserNotification> UserNotifications => Set<UserNotification>();
     public DbSet<EquipmentUnit> EquipmentUnits => Set<EquipmentUnit>();
+    public DbSet<RentalReservation> RentalReservations => Set<RentalReservation>();
     public DbSet<ResortDailyCapacity> ResortDailyCapacities => Set<ResortDailyCapacity>();
 
     protected override void OnModelCreating(ModelBuilder model)
@@ -61,7 +63,8 @@ public class SkiHubDbContext(DbContextOptions<SkiHubDbContext> options) : DbCont
         model.Entity<ProductVariant>().HasIndex(x => x.Sku).IsUnique();
         model.Entity<ProductVariant>().HasOne(x => x.Size).WithMany().HasForeignKey(x => x.SizeId).OnDelete(DeleteBehavior.Restrict);
         model.Entity<ProductVariant>().Property(x => x.SalePrice).HasPrecision(18, 2);
-        model.Entity<ProductVariant>().ToTable(t => { t.HasCheckConstraint("CK_ProductVariant_Price", "[SalePrice] >= 0"); t.HasCheckConstraint("CK_ProductVariant_Stock", "[SaleStock] >= 0"); });
+        model.Entity<ProductVariant>().Property(x => x.RentalDailyRate).HasPrecision(18, 2);
+        model.Entity<ProductVariant>().ToTable(t => { t.HasCheckConstraint("CK_ProductVariant_Price", "[SalePrice] >= 0 AND [RentalDailyRate] >= 0"); t.HasCheckConstraint("CK_ProductVariant_Stock", "[SaleStock] >= 0"); });
         model.Entity<ProductVariant>().HasOne(x => x.Product).WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
         model.Entity<CustomerOrder>().Property(x => x.Address).HasMaxLength(500).IsRequired();
         model.Entity<CustomerOrder>().Property(x => x.Total).HasPrecision(18, 2);
@@ -72,10 +75,26 @@ public class SkiHubDbContext(DbContextOptions<SkiHubDbContext> options) : DbCont
         model.Entity<CustomerOrderItem>().Property(x => x.UnitPrice).HasPrecision(18, 2);
         model.Entity<CustomerOrderItem>().HasOne(x => x.Order).WithMany(x => x.Items).HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Cascade);
         model.Entity<CustomerOrderItem>().HasOne(x => x.ProductVariant).WithMany().HasForeignKey(x => x.ProductVariantId).OnDelete(DeleteBehavior.Restrict);
+        model.Entity<UserNotification>().Property(x => x.EventKey).HasMaxLength(100).IsRequired();
+        model.Entity<UserNotification>().HasIndex(x => x.EventKey).IsUnique();
+        model.Entity<UserNotification>().Property(x => x.Title).HasMaxLength(160).IsRequired();
+        model.Entity<UserNotification>().Property(x => x.Message).HasMaxLength(500).IsRequired();
+        model.Entity<UserNotification>().HasIndex(x => new { x.UserId, x.CreatedAtUtc });
+        model.Entity<UserNotification>().HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         model.Entity<EquipmentUnit>().Property(x => x.InventoryCode).HasMaxLength(80).IsRequired();
         model.Entity<EquipmentUnit>().HasIndex(x => x.InventoryCode).IsUnique();
         model.Entity<EquipmentUnit>().HasOne(x => x.ProductVariant).WithMany().HasForeignKey(x => x.ProductVariantId).OnDelete(DeleteBehavior.Restrict);
         model.Entity<EquipmentUnit>().HasOne(x => x.Shop).WithMany().HasForeignKey(x => x.ShopId).OnDelete(DeleteBehavior.Restrict);
+        model.Entity<RentalReservation>().Property(x => x.DailyRate).HasPrecision(18, 2);
+        model.Entity<RentalReservation>().HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        model.Entity<RentalReservation>().HasOne(x => x.ProductVariant).WithMany().HasForeignKey(x => x.ProductVariantId).OnDelete(DeleteBehavior.Restrict);
+        model.Entity<RentalReservation>().HasOne(x => x.Shop).WithMany().HasForeignKey(x => x.ShopId).OnDelete(DeleteBehavior.Restrict);
+        model.Entity<RentalReservation>().HasIndex(x => new { x.ShopId, x.ProductVariantId, x.StartDate, x.EndDate, x.Status });
+        model.Entity<RentalReservation>().ToTable(t =>
+        {
+            t.HasCheckConstraint("CK_RentalReservation_Dates", "[EndDate] >= [StartDate]");
+            t.HasCheckConstraint("CK_RentalReservation_Quantity", "[Quantity] > 0");
+        });
         model.Entity<ResortDailyCapacity>().HasIndex(x => new { x.SkiResortId, x.Date }).IsUnique();
         model.Entity<ResortDailyCapacity>().HasOne(x => x.SkiResort).WithMany().HasForeignKey(x => x.SkiResortId).OnDelete(DeleteBehavior.Restrict);
         model.Entity<ResortDailyCapacity>().ToTable(t => t.HasCheckConstraint("CK_Capacity_Range", "[Capacity] >= 0 AND [Reserved] >= 0 AND [Reserved] <= [Capacity]"));
