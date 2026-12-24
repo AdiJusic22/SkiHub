@@ -31,6 +31,13 @@ class DashboardPage extends StatelessWidget {
                   Navigator.pop(context);
                   onLogout?.call();
                 })))),
+            _DashboardCard(icon: Icons.receipt_long_outlined, title: 'Narudžbe',
+              description: 'Pregled narudžbi, dostava i lično preuzimanje.',
+              onOpen: () => Navigator.push(context, MaterialPageRoute<void>(
+                builder: (_) => OrdersPage(api: api, name: name, onLogout: () {
+                  Navigator.pop(context);
+                  onLogout?.call();
+                })))),
             const _DashboardCard(icon: Icons.downhill_skiing, title: 'Rentanje',
               description: 'Oprema za najam i rezervacije.', status: 'U pripremi'),
             const _DashboardCard(icon: Icons.confirmation_number_outlined, title: 'Ski-karte',

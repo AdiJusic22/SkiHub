@@ -10,7 +10,7 @@ Pokrenite `docker compose up --build -d`. API endpoint za provjeru rada je http:
 
 Migracije dodaju početne kategorije opreme. Preostali testni podaci i provjera cijelog sistema tek slijede.
 
-Početni dashboard prikazuje prodaju te najavljuje rentanje i ski-karte. U prodajnom katalogu administrator može dodavati i uređivati proizvode, fotografije, varijante i prodajne zalihe, te upravljati kategorijama, brendovima i veličinama. Za svaku varijantu dodaje se veličina i jedinstven SKU. Fotografija se postavlja nakon kreiranja proizvoda, odabirom dugmeta Slika na kartici; podržani su PNG i JPEG do 2 MB i 4096 × 4096 piksela. Fotografije su pohranjene u bazi, a pristup im je autorizovan. Upravljanje fizičkim jedinicama za najam, ski-kartama, narudžbama te filteri po cijeni i veličini još nisu implementirani.
+Početni dashboard prikazuje prodaju i upravljanje narudžbama, te najavljuje rentanje i ski-karte. U prodajnom katalogu administrator može dodavati i uređivati proizvode, fotografije, varijante i prodajne zalihe, te upravljati kategorijama, brendovima i veličinama. Za svaku varijantu dodaje se veličina i jedinstven SKU. Fotografija se postavlja nakon kreiranja proizvoda, odabirom dugmeta Slika na kartici; podržani su PNG i JPEG do 2 MB i 4096 × 4096 piksela. Fotografije su pohranjene u bazi, a pristup im je autorizovan. Kupac može kreirati narudžbu kroz API uz dostavu ili lično preuzimanje; cijena se snima na stavci, a zaliha se umanjuje u transakciji. Administrator u desktop aplikaciji obrađuje status narudžbe. Migraciju primijenite uobičajenom naredbom `dotnet ef database update --project src/SkiHub.Api`. Mobilni kupovni interfejs, fizičke jedinice za najam, ski-karte i filteri po cijeni i veličini još nisu implementirani.
 
 ## Desktop prijava
 

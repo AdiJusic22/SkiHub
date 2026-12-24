@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 part 'catalog.dart';
 part 'variants.dart';
 part 'dashboard.dart';
+part 'orders.dart';
 
 const apiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',
@@ -98,6 +99,24 @@ class SkiHubApi {
     } on HttpException {
       throw ApiException('Greška u komunikaciji sa serverom.');
     }
+  }
+
+  Future<List<Map<String, dynamic>>> _requestList(String method, String path) async {
+    try {
+      final request = await _client.openUrl(method, Uri.parse('$apiBaseUrl$path'));
+      request.headers.contentType = ContentType.json;
+      if (_token != null) request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $_token');
+      final response = await request.close().timeout(const Duration(seconds: 12));
+      final text = await response.transform(utf8.decoder).join();
+      final data = text.isEmpty ? <dynamic>[] : jsonDecode(text) as List<dynamic>;
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw ApiException('Zahtjev nije uspio. Pokušajte ponovo.', response.statusCode);
+      }
+      return data.cast<Map<String, dynamic>>();
+    } on SocketException { throw ApiException('Nije moguće povezati se sa serverom. Provjerite da li je pokrenut.'); }
+    on TimeoutException { throw ApiException('Server ne odgovara. Pokušajte ponovo.'); }
+    on FormatException { throw ApiException('Server je vratio neispravan odgovor.'); }
+    on HttpException { throw ApiException('Greška u komunikaciji sa serverom.'); }
   }
 
   Future<String> login(String email, String password) async {

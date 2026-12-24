@@ -14,6 +14,8 @@ public class SkiHubDbContext(DbContextOptions<SkiHubDbContext> options) : DbCont
     public DbSet<Product> Products => Set<Product>();
     public DbSet<ProductPhoto> ProductPhotos => Set<ProductPhoto>();
     public DbSet<ProductVariant> ProductVariants => Set<ProductVariant>();
+    public DbSet<CustomerOrder> CustomerOrders => Set<CustomerOrder>();
+    public DbSet<CustomerOrderItem> CustomerOrderItems => Set<CustomerOrderItem>();
     public DbSet<EquipmentUnit> EquipmentUnits => Set<EquipmentUnit>();
     public DbSet<ResortDailyCapacity> ResortDailyCapacities => Set<ResortDailyCapacity>();
 
@@ -61,6 +63,15 @@ public class SkiHubDbContext(DbContextOptions<SkiHubDbContext> options) : DbCont
         model.Entity<ProductVariant>().Property(x => x.SalePrice).HasPrecision(18, 2);
         model.Entity<ProductVariant>().ToTable(t => { t.HasCheckConstraint("CK_ProductVariant_Price", "[SalePrice] >= 0"); t.HasCheckConstraint("CK_ProductVariant_Stock", "[SaleStock] >= 0"); });
         model.Entity<ProductVariant>().HasOne(x => x.Product).WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
+        model.Entity<CustomerOrder>().Property(x => x.Address).HasMaxLength(500).IsRequired();
+        model.Entity<CustomerOrder>().Property(x => x.Total).HasPrecision(18, 2);
+        model.Entity<CustomerOrder>().HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        model.Entity<CustomerOrderItem>().Property(x => x.ProductName).HasMaxLength(200).IsRequired();
+        model.Entity<CustomerOrderItem>().Property(x => x.Sku).HasMaxLength(80).IsRequired();
+        model.Entity<CustomerOrderItem>().Property(x => x.Size).HasMaxLength(120).IsRequired();
+        model.Entity<CustomerOrderItem>().Property(x => x.UnitPrice).HasPrecision(18, 2);
+        model.Entity<CustomerOrderItem>().HasOne(x => x.Order).WithMany(x => x.Items).HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Cascade);
+        model.Entity<CustomerOrderItem>().HasOne(x => x.ProductVariant).WithMany().HasForeignKey(x => x.ProductVariantId).OnDelete(DeleteBehavior.Restrict);
         model.Entity<EquipmentUnit>().Property(x => x.InventoryCode).HasMaxLength(80).IsRequired();
         model.Entity<EquipmentUnit>().HasIndex(x => x.InventoryCode).IsUnique();
         model.Entity<EquipmentUnit>().HasOne(x => x.ProductVariant).WithMany().HasForeignKey(x => x.ProductVariantId).OnDelete(DeleteBehavior.Restrict);

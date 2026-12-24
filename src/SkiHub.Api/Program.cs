@@ -7,6 +7,7 @@ using Microsoft.IdentityModel.Tokens;
 using SkiHub.Api.Data;
 using SkiHub.Api.Security;
 using SkiHub.Api.Catalog;
+using SkiHub.Api.Orders;
 
 var builder = WebApplication.CreateBuilder(args);
 var connectionString = builder.Configuration["DATABASE_CONNECTION"]
@@ -23,6 +24,7 @@ builder.Services.AddScoped<ProfileService>();
 builder.Services.AddScoped<CatalogService>();
 builder.Services.AddScoped<VariantService>();
 builder.Services.AddScoped<ProductPhotoService>();
+builder.Services.AddScoped<OrderService>();
 builder.Services.AddControllers();
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
 {
