@@ -8,6 +8,7 @@ public class SkiHubDbContext(DbContextOptions<SkiHubDbContext> options) : DbCont
     public DbSet<UserRole> UserRoles => Set<UserRole>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Brand> Brands => Set<Brand>();
+    public DbSet<CategoryBrand> CategoryBrands => Set<CategoryBrand>();
     public DbSet<EquipmentSize> EquipmentSizes => Set<EquipmentSize>();
     public DbSet<SkiResort> SkiResorts => Set<SkiResort>();
     public DbSet<Shop> Shops => Set<Shop>();
@@ -47,12 +48,16 @@ public class SkiHubDbContext(DbContextOptions<SkiHubDbContext> options) : DbCont
             new Category { Id = 5, Name = "Rukavice" },
             new Category { Id = 6, Name = "Brile" });
         model.Entity<Brand>().Property(x => x.Name).HasMaxLength(120).IsRequired();
+        model.Entity<CategoryBrand>().HasKey(x => new { x.CategoryId, x.BrandId });
+        model.Entity<CategoryBrand>().HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Cascade);
+        model.Entity<CategoryBrand>().HasOne(x => x.Brand).WithMany().HasForeignKey(x => x.BrandId).OnDelete(DeleteBehavior.Cascade);
         model.Entity<EquipmentSize>().Property(x => x.Name).HasMaxLength(120).IsRequired();
         model.Entity<EquipmentSize>().HasIndex(x => x.Name).IsUnique();
         model.Entity<SkiResort>().Property(x => x.Name).HasMaxLength(160).IsRequired();
         model.Entity<Shop>().Property(x => x.Name).HasMaxLength(160).IsRequired();
         model.Entity<Shop>().HasOne(x => x.SkiResort).WithMany().HasForeignKey(x => x.SkiResortId).OnDelete(DeleteBehavior.Restrict);
         model.Entity<Product>().Property(x => x.Name).HasMaxLength(200).IsRequired();
+        model.Entity<Product>().Property(x => x.SpecificationsJson).HasColumnType("nvarchar(max)").IsRequired();
         model.Entity<Product>().HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
         model.Entity<Product>().HasOne(x => x.Brand).WithMany().HasForeignKey(x => x.BrandId).OnDelete(DeleteBehavior.Restrict);
         model.Entity<ProductPhoto>().HasKey(x => x.ProductId);
@@ -60,11 +65,17 @@ public class SkiHubDbContext(DbContextOptions<SkiHubDbContext> options) : DbCont
         model.Entity<ProductPhoto>().Property(x => x.Data).IsRequired();
         model.Entity<ProductPhoto>().HasOne(x => x.Product).WithOne().HasForeignKey<ProductPhoto>(x => x.ProductId).OnDelete(DeleteBehavior.Cascade);
         model.Entity<ProductVariant>().Property(x => x.Sku).HasMaxLength(80).IsRequired();
+        model.Entity<ProductVariant>().Property(x => x.SizeLabel).HasMaxLength(120);
         model.Entity<ProductVariant>().HasIndex(x => x.Sku).IsUnique();
         model.Entity<ProductVariant>().HasOne(x => x.Size).WithMany().HasForeignKey(x => x.SizeId).OnDelete(DeleteBehavior.Restrict);
         model.Entity<ProductVariant>().Property(x => x.SalePrice).HasPrecision(18, 2);
         model.Entity<ProductVariant>().Property(x => x.RentalDailyRate).HasPrecision(18, 2);
-        model.Entity<ProductVariant>().ToTable(t => { t.HasCheckConstraint("CK_ProductVariant_Price", "[SalePrice] >= 0 AND [RentalDailyRate] >= 0"); t.HasCheckConstraint("CK_ProductVariant_Stock", "[SaleStock] >= 0"); });
+        model.Entity<ProductVariant>().ToTable(t =>
+        {
+            t.HasCheckConstraint("CK_ProductVariant_Price", "[SalePrice] >= 0 AND [RentalDailyRate] >= 0");
+            t.HasCheckConstraint("CK_ProductVariant_Stock", "[SaleStock] >= 0");
+            t.HasCheckConstraint("CK_ProductVariant_SkiLength", "[LengthCm] IS NULL OR ([LengthCm] >= 50 AND [LengthCm] <= 250)");
+        });
         model.Entity<ProductVariant>().HasOne(x => x.Product).WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
         model.Entity<CustomerOrder>().Property(x => x.Address).HasMaxLength(500).IsRequired();
         model.Entity<CustomerOrder>().Property(x => x.Total).HasPrecision(18, 2);

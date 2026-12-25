@@ -26,7 +26,7 @@ public sealed class RentalInventoryService(SkiHubDbContext db)
         var skip = (long)(page - 1) * pageSize;
         var rows = skip >= count ? [] : await query.Include(x => x.Product).Include(x => x.Size)
             .OrderBy(x => x.Product.Name).ThenBy(x => x.Sku).Skip((int)skip).Take(pageSize).ToListAsync();
-        return new(rows.Select(x => new RentalVariantOption(x.Id, x.Product.Name, x.Sku, x.Size?.Name ?? "Nije određena", x.RentalDailyRate)).ToArray(), page, pageSize, count);
+        return new(rows.Select(x => new RentalVariantOption(x.Id, x.Product.Name, x.Sku, VariantDimension.Display(x), x.RentalDailyRate)).ToArray(), page, pageSize, count);
     }
 
     public async Task<IReadOnlyList<RentalShopResponse>> ShopsAsync() => await db.Shops.AsNoTracking()
@@ -69,7 +69,7 @@ public sealed class RentalInventoryService(SkiHubDbContext db)
             .Include(x => x.ProductVariant).ThenInclude(x => x.Size).Include(x => x.Shop)
             .OrderBy(x => x.InventoryCode).Skip((int)skip).Take(pageSize).ToListAsync();
         return new(rows.Select(x => new RentalUnitResponse(x.Id, x.ProductVariantId, x.ProductVariant.Product.Name,
-            x.ProductVariant.Sku, x.ProductVariant.Size?.Name ?? "Nije određena", x.ProductVariant.RentalDailyRate,
+            x.ProductVariant.Sku, VariantDimension.Display(x.ProductVariant), x.ProductVariant.RentalDailyRate,
             x.ShopId, x.Shop.Name, x.InventoryCode, x.Status)).ToArray(), page, pageSize, count);
     }
 
@@ -86,7 +86,7 @@ public sealed class RentalInventoryService(SkiHubDbContext db)
         try { await db.SaveChangesAsync(); }
         catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2601 or 2627 })
         { return (null, "Inventarski kod već postoji."); }
-        return (new(unit.Id, variant.Id, variant.Product.Name, variant.Sku, variant.Size?.Name ?? "Nije određena",
+        return (new(unit.Id, variant.Id, variant.Product.Name, variant.Sku, VariantDimension.Display(variant),
             variant.RentalDailyRate, shop.Id, shop.Name, unit.InventoryCode, unit.Status), null);
     }
 

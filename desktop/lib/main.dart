@@ -15,23 +15,58 @@ const apiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',
   defaultValue: 'http://localhost:5000',
 );
+final appThemeMode = ValueNotifier<ThemeMode>(ThemeMode.light);
 
 void main() => runApp(const SkiHubApp());
 
 class SkiHubApp extends StatelessWidget {
   const SkiHubApp({super.key});
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'SkiHub administracija',
-    debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff146589)),
-      useMaterial3: true,
-      inputDecorationTheme: const InputDecorationTheme(
-        border: OutlineInputBorder(),
+  Widget build(BuildContext context) => ValueListenableBuilder<ThemeMode>(
+    valueListenable: appThemeMode,
+    builder: (context, mode, _) => MaterialApp(
+      title: 'SkiHub administracija',
+      debugShowCheckedModeBanner: false,
+      themeMode: mode,
+      theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff146589)),
+        useMaterial3: true,
+        inputDecorationTheme: const InputDecorationTheme(
+          border: OutlineInputBorder(),
+        ),
       ),
+      darkTheme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xff146589),
+          brightness: Brightness.dark,
+        ),
+        useMaterial3: true,
+        inputDecorationTheme: const InputDecorationTheme(
+          border: OutlineInputBorder(),
+        ),
+      ),
+      home: const LoginPage(),
     ),
-    home: const LoginPage(),
+  );
+}
+
+class ThemeToggleButton extends StatelessWidget {
+  const ThemeToggleButton({super.key});
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<ThemeMode>(
+    valueListenable: appThemeMode,
+    builder: (context, mode, _) {
+      final isDark = mode == ThemeMode.dark;
+      return IconButton(
+        tooltip: isDark ? 'Uključi svijetlu temu' : 'Uključi tamnu temu',
+        onPressed: () =>
+            appThemeMode.value = isDark ? ThemeMode.light : ThemeMode.dark,
+        icon: Icon(
+          isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+        ),
+      );
+    },
   );
 }
 
@@ -51,8 +86,9 @@ class SkiHubApi {
       final request = await _client.getUrl(
         Uri.parse('$apiBaseUrl/api/catalog/products/$productId/photo'),
       );
-      if (_token != null)
+      if (_token != null) {
         request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $_token');
+      }
       final response = await request.close().timeout(
         const Duration(seconds: 12),
       );
@@ -85,8 +121,9 @@ class SkiHubApi {
       final request = await _client.putUrl(
         Uri.parse('$apiBaseUrl/api/catalog/products/$productId/photo'),
       );
-      if (_token != null)
+      if (_token != null) {
         request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $_token');
+      }
       request.headers.contentType = ContentType.parse(contentType);
       request.contentLength = bytes.length;
       request.add(bytes);
@@ -125,8 +162,9 @@ class SkiHubApi {
         Uri.parse('$apiBaseUrl$path'),
       );
       request.headers.contentType = ContentType.json;
-      if (_token != null)
+      if (_token != null) {
         request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $_token');
+      }
       if (body != null) request.write(jsonEncode(body));
       final response = await request.close().timeout(
         const Duration(seconds: 12),
@@ -232,17 +270,19 @@ class _LoginPageState extends State<LoginPage> {
     setState(() => _busy = true);
     try {
       await _api.logout();
-      if (mounted)
+      if (mounted) {
         setState(() {
           _name = null;
           _error = null;
         });
+      }
     } on ApiException catch (e) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _name = null;
           _error = 'Odjava na serveru nije potvrđena: ${e.message}';
         });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }

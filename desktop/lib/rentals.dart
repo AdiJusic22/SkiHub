@@ -77,6 +77,7 @@ class _RentalsPageState extends State<RentalsPage> {
     appBar: AppBar(
       title: const Text('Rentanje'),
       actions: [
+        const ThemeToggleButton(),
         FilledButton.tonalIcon(
           onPressed: () => Navigator.push(
             context,
@@ -354,6 +355,7 @@ class _RentalInventoryPageState extends State<RentalInventoryPage> {
     appBar: AppBar(
       title: const Text('Inventar opreme za najam'),
       actions: [
+        const ThemeToggleButton(),
         Center(child: Text(widget.name)),
         const SizedBox(width: 16),
         TextButton.icon(

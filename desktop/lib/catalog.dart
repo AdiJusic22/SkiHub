@@ -18,8 +18,8 @@ class _CatalogPageState extends State<CatalogPage> {
   String? _error;
   List<Map<String, dynamic>> _items = [];
   final Map<int, Future<Uint8List?>> _photos = {};
-  String get _resource => ['products', 'categories', 'brands', 'sizes'][_tab];
-  String get _title => ['Proizvodi', 'Kategorije', 'Brendovi', 'Veličine'][_tab];
+  String get _resource => ['products', 'categories'][_tab];
+  String get _title => ['Proizvodi', 'Kategorije'][_tab];
 
   @override
   void initState() { super.initState(); _load(); }
@@ -66,11 +66,11 @@ class _CatalogPageState extends State<CatalogPage> {
     try {
       List<Map<String, dynamic>> categories = [], brands = [];
       if (_tab == 0) {
-        final results = await Future.wait([_allLookups('categories'), _allLookups('brands')]);
-        categories = results[0]; brands = results[1];
+        categories = await _allLookups('categories');
+        if (item != null) brands = await _brandsForCategory(item['categoryId'] as int);
         if (!mounted) return;
-        if (categories.isEmpty || brands.isEmpty) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Prvo dodajte barem jednu kategoriju i jedan brend.')));
+        if (categories.isEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Prvo dodajte barem jednu kategoriju.')));
           return;
         }
       }
@@ -81,6 +81,11 @@ class _CatalogPageState extends State<CatalogPage> {
     } on ApiException catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
     }
+  }
+
+  Future<List<Map<String, dynamic>>> _brandsForCategory(int categoryId) async {
+    final result = await widget.api._request('GET', '/api/catalog/brands?categoryId=$categoryId&page=1&pageSize=100');
+    return (result['items'] as List).cast<Map<String, dynamic>>();
   }
 
   Future<void> _delete(Map<String, dynamic> item) async {
@@ -133,9 +138,14 @@ class _CatalogPageState extends State<CatalogPage> {
     if (mounted) await _load();
   }
 
+  Future<void> _manageCategoryBrands(Map<String, dynamic> category) async {
+    await showDialog<void>(context: context, builder: (_) => CategoryBrandsDialog(api: widget.api, category: category));
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Prodaja'), actions: [
+      const ThemeToggleButton(),
       Center(child: Text(widget.name)), const SizedBox(width: 16),
       TextButton.icon(onPressed: widget.onLogout, icon: const Icon(Icons.logout), label: const Text('Odjavi se')),
       const SizedBox(width: 16),
@@ -150,8 +160,6 @@ class _CatalogPageState extends State<CatalogPage> {
         destinations: const [
           NavigationRailDestination(icon: Icon(Icons.inventory_2_outlined), label: Text('Proizvodi')),
           NavigationRailDestination(icon: Icon(Icons.category_outlined), label: Text('Kategorije')),
-          NavigationRailDestination(icon: Icon(Icons.sell_outlined), label: Text('Brendovi')),
-          NavigationRailDestination(icon: Icon(Icons.straighten), label: Text('Veličine')),
         ],
       ),
       const VerticalDivider(width: 1),
@@ -200,7 +208,7 @@ class _CatalogPageState extends State<CatalogPage> {
                       Wrap(spacing: 4, children: [
                         TextButton(onPressed: () => _choosePhoto(item), child: const Text('Slika')),
                         TextButton(onPressed: () => _showVariants(item), child: const Text('Varijante')),
-                        IconButton(tooltip: 'Uredi', onPressed: () => _edit(item), icon: const Icon(Icons.edit_outlined)),
+                    IconButton(tooltip: 'Uredi', onPressed: () => _edit(item), icon: const Icon(Icons.edit_outlined)),
                       ]),
                     ],
                   )));
@@ -240,8 +248,11 @@ class CatalogEditDialog extends StatefulWidget {
 class _CatalogEditDialogState extends State<CatalogEditDialog> {
   final _form = GlobalKey<FormState>();
   late final TextEditingController _name;
+  final Map<String, TextEditingController> _specs = {};
   int? _categoryId, _brandId;
+  late List<Map<String, dynamic>> _brands;
   bool _saving = false;
+  bool _loadingBrands = false;
   String? _error;
   @override
   void initState() {
@@ -249,9 +260,68 @@ class _CatalogEditDialogState extends State<CatalogEditDialog> {
     _name = TextEditingController(text: widget.item?['name'] as String? ?? '');
     _categoryId = widget.item?['categoryId'] as int?;
     _brandId = widget.item?['brandId'] as int?;
+    final initialSpecs = (widget.item?['specifications'] as Map?)?.cast<String, dynamic>() ?? {};
+    for (final key in _specKeys(_categoryId)) { _specs[key] = TextEditingController(text: initialSpecs[key]?.toString() ?? ''); }
+    _brands = List<Map<String, dynamic>>.from(widget.brands);
   }
   @override
-  void dispose() { _name.dispose(); super.dispose(); }
+  void dispose() { _name.dispose(); for (final controller in _specs.values) { controller.dispose(); } super.dispose(); }
+
+  List<String> _specKeys(int? categoryId) => switch (categoryId) {
+    1 => ['Tip skije', 'Nivo skija\u0161a', '\u0160irina struka (mm)', 'Radijus (m)'],
+    2 => ['Flex', '\u0160irina kalupa (mm)', 'Kompatibilnost \u0111ona'],
+    3 => ['Konstrukcija', 'Ventilacija', 'Sistem pode\u0161avanja'],
+    4 => ['Materijal', 'Tip ru\u010dke', 'Tip krplje'],
+    5 => ['Materijal', 'Vodootpornost', 'Izolacija'],
+    6 => ['Boja stakla', 'UV za\u0161tita', 'Namjena'],
+    _ => [],
+  };
+
+  Future<void> _selectCategory(int? value) async {
+    for (final controller in _specs.values) { controller.dispose(); }
+    _specs.clear();
+    for (final key in _specKeys(value)) { _specs[key] = TextEditingController(); }
+    setState(() { _categoryId = value; _brandId = null; _brands = []; _loadingBrands = value != null; });
+    if (value == null) return;
+    try {
+      final result = await widget.api._request('GET', '/api/catalog/brands?categoryId=$value&page=1&pageSize=100');
+      if (!mounted) return;
+      setState(() => _brands = (result['items'] as List).cast<Map<String, dynamic>>());
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _loadingBrands = false);
+    }
+  }
+
+  Future<void> _addBrand() async {
+    if (_categoryId == null) return;
+    final controller = TextEditingController();
+    final name = await showDialog<String>(context: context, builder: (context) => AlertDialog(
+      title: const Text('Dodaj brend za kategoriju'),
+      content: TextField(controller: controller, autofocus: true, maxLength: 120,
+        decoration: const InputDecoration(labelText: 'Naziv brenda'),
+        onSubmitted: (value) => Navigator.pop(context, value.trim())),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Odustani')),
+        FilledButton(onPressed: () => Navigator.pop(context, controller.text.trim()), child: const Text('Dodaj')),
+      ],
+    ));
+    controller.dispose();
+    if (name == null || name.trim().isEmpty || !mounted) return;
+    try {
+      final result = await widget.api._request('POST', '/api/catalog/brands',
+        body: {'name': name.trim(), 'categoryId': _categoryId});
+      if (!mounted) return;
+      final id = result['id'] as int;
+      setState(() {
+        if (!_brands.any((brand) => brand['id'] == id)) _brands.add({'id': id, 'name': name.trim()});
+        _brandId = id;
+      });
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    }
+  }
 
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
@@ -260,7 +330,7 @@ class _CatalogEditDialogState extends State<CatalogEditDialog> {
     try {
       await widget.api._request(editing ? 'PUT' : 'POST',
         '/api/catalog/${widget.resource}${editing ? '/${widget.item!['id']}' : ''}',
-        body: {'name': _name.text.trim(), if (widget.resource == 'products') ...{'categoryId': _categoryId, 'brandId': _brandId}});
+        body: {'name': _name.text.trim(), if (widget.resource == 'products') ...{'categoryId': _categoryId, 'brandId': _brandId, 'specifications': {for (final e in _specs.entries) if (e.value.text.trim().isNotEmpty) e.key: e.value.text.trim()}}});
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Podaci su uspješno sačuvani.')));
         Navigator.pop(context, true);
@@ -284,12 +354,29 @@ class _CatalogEditDialogState extends State<CatalogEditDialog> {
         DropdownButtonFormField<int>(initialValue: _categoryId,
           decoration: const InputDecoration(labelText: 'Kategorija'),
           items: widget.categories.map((x) => DropdownMenuItem<int>(value: x['id'] as int, child: Text(x['name'] as String))).toList(),
-          onChanged: (v) => _categoryId = v, validator: (v) => v == null ? 'Odaberite kategoriju.' : null),
+          onChanged: _selectCategory, validator: (v) => v == null ? 'Odaberite kategoriju.' : null),
         const SizedBox(height: 16),
-        DropdownButtonFormField<int>(initialValue: _brandId,
-          decoration: const InputDecoration(labelText: 'Brend'),
-          items: widget.brands.map((x) => DropdownMenuItem<int>(value: x['id'] as int, child: Text(x['name'] as String))).toList(),
-          onChanged: (v) => _brandId = v, validator: (v) => v == null ? 'Odaberite brend.' : null),
+        Row(children: [
+          Expanded(child: DropdownButtonFormField<int>(initialValue: _brands.any((x) => x['id'] == _brandId) ? _brandId : null,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Brend'),
+            items: _brands.map((x) => DropdownMenuItem<int>(value: x['id'] as int, child: Text(x['name'] as String, overflow: TextOverflow.ellipsis))).toList(),
+            onChanged: _loadingBrands ? null : (v) => setState(() => _brandId = v),
+            validator: (v) => v == null ? 'Odaberite brend.' : null)),
+          IconButton(tooltip: 'Dodaj brend za ovu kategoriju', onPressed: _categoryId == null || _loadingBrands ? null : _addBrand,
+            icon: const Icon(Icons.add_business_outlined)),
+        ]),
+        if (_specs.isNotEmpty) ...[
+          const SizedBox(height: 18),
+          Align(alignment: Alignment.centerLeft, child: Text('Specifikacije', style: Theme.of(context).textTheme.titleSmall)),
+          const SizedBox(height: 8),
+          for (final entry in _specs.entries) ...[TextFormField(controller: entry.value, maxLength: 120, decoration: InputDecoration(labelText: entry.key)), const SizedBox(height: 8)],
+        ],
+        if (_loadingBrands) const LinearProgressIndicator(),
+        if (_categoryId != null && !_loadingBrands && _brands.isEmpty)
+          Align(alignment: Alignment.centerLeft, child: TextButton.icon(
+            onPressed: _addBrand, icon: const Icon(Icons.add),
+            label: const Text('Dodaj prvi brend za ovu kategoriju'))),
       ],
       if (_error != null) ...[const SizedBox(height: 12), Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error))],
     ])))),
@@ -297,5 +384,52 @@ class _CatalogEditDialogState extends State<CatalogEditDialog> {
       TextButton(onPressed: _saving ? null : () => Navigator.pop(context, false), child: const Text('Odustani')),
       FilledButton(onPressed: _saving ? null : _save, child: Text(_saving ? 'Čuvanje...' : 'Sačuvaj')),
     ],
+  );
+}
+
+class CategoryBrandsDialog extends StatefulWidget {
+  const CategoryBrandsDialog({super.key, required this.api, required this.category});
+  final SkiHubApi api;
+  final Map<String, dynamic> category;
+  @override
+  State<CategoryBrandsDialog> createState() => _CategoryBrandsDialogState();
+}
+
+class _CategoryBrandsDialogState extends State<CategoryBrandsDialog> {
+  List<Map<String, dynamic>> _brands = [];
+  bool _loading = true;
+  String? _error;
+  @override
+  void initState() { super.initState(); _load(); }
+  Future<void> _load() async {
+    try {
+      final response = await widget.api._request('GET', '/api/catalog/brands?categoryId=${widget.category['id']}&page=1&pageSize=100');
+      if (mounted) setState(() => _brands = (response['items'] as List).cast<Map<String, dynamic>>());
+    } on ApiException catch (e) { if (mounted) setState(() => _error = e.message); }
+    finally { if (mounted) setState(() => _loading = false); }
+  }
+  Future<void> _add() async {
+    final controller = TextEditingController();
+    final name = await showDialog<String>(context: context, builder: (context) => AlertDialog(
+      title: const Text('Dodaj marku u kategoriju'),
+      content: TextField(controller: controller, autofocus: true, maxLength: 120, decoration: const InputDecoration(labelText: 'Naziv marke')),
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Odustani')), FilledButton(onPressed: () => Navigator.pop(context, controller.text.trim()), child: const Text('Dodaj'))],
+    ));
+    controller.dispose();
+    if (name == null || name.isEmpty) return;
+    try {
+      await widget.api._request('POST', '/api/catalog/brands', body: {'name': name, 'categoryId': widget.category['id']});
+      if (mounted) { setState(() { _loading = true; _error = null; }); await _load(); }
+    } on ApiException catch (e) { if (mounted) setState(() => _error = e.message); }
+  }
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text('Marke: ${widget.category['name']}'),
+    content: SizedBox(width: 420, child: _loading ? const Center(child: CircularProgressIndicator()) : Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+      if (_brands.isEmpty) const Text('Još nema dodanih marki za ovu kategoriju.'),
+      Wrap(spacing: 8, runSpacing: 8, children: _brands.map((brand) => Chip(label: Text(brand['name'] as String))).toList()),
+    ])),
+    actions: [TextButton.icon(onPressed: _add, icon: const Icon(Icons.add), label: const Text('Dodaj marku')), FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Zatvori'))],
   );
 }

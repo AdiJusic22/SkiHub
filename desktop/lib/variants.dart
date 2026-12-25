@@ -14,6 +14,7 @@ class _VariantsDialogState extends State<VariantsDialog> {
   int _page = 1, _total = 0;
   bool _loading = true;
   String? _error;
+  bool get _isSki => widget.product['categoryId'] == 1;
   String get _path => '/api/catalog/products/${widget.product['id']}/variants';
 
   @override
@@ -62,26 +63,7 @@ class _VariantsDialogState extends State<VariantsDialog> {
 
   Future<void> _edit([Map<String, dynamic>? variant]) async {
     try {
-      final sizes = <Map<String, dynamic>>[];
-      var page = 1;
-      while (true) {
-        final response = await widget.api._request(
-          'GET',
-          '/api/catalog/sizes?page=$page&pageSize=100',
-        );
-        sizes.addAll((response['items'] as List).cast<Map<String, dynamic>>());
-        if (sizes.length >= (response['totalCount'] as int)) break;
-        page++;
-      }
-      if (!mounted) return;
-      if (sizes.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Najprije dodajte veličinu u meniju Veličine.'),
-          ),
-        );
-        return;
-      }
+      const sizes = <Map<String, dynamic>>[];
       final changed = await showDialog<bool>(
         context: context,
         builder: (_) => VariantEditDialog(
@@ -89,6 +71,7 @@ class _VariantsDialogState extends State<VariantsDialog> {
           path: _path,
           sizes: sizes,
           variant: variant,
+          isSki: _isSki,
         ),
       );
       if (changed == true && mounted) {
@@ -171,7 +154,7 @@ class _VariantsDialogState extends State<VariantsDialog> {
                       );
                       return ListTile(
                         title: Text(
-                          '${item['sku']} · ${item['size'] ?? 'Veličina nije određena'}',
+                          '${item['sku']} · ${item['lengthCm'] != null ? '${item['lengthCm']} cm' : item['size'] ?? (_isSki ? 'Dužina nije unesena' : 'Veličina nije određena')}',
                         ),
                         subtitle: Text(
                           'Cijena: $price EUR   ·   Prodajna zaliha: ${item['saleStock']}',
@@ -225,19 +208,21 @@ class VariantEditDialog extends StatefulWidget {
     required this.path,
     required this.sizes,
     required this.variant,
+    required this.isSki,
   });
   final SkiHubApi api;
   final String path;
   final List<Map<String, dynamic>> sizes;
   final Map<String, dynamic>? variant;
+  final bool isSki;
   @override
   State<VariantEditDialog> createState() => _VariantEditDialogState();
 }
 
 class _VariantEditDialogState extends State<VariantEditDialog> {
   final _form = GlobalKey<FormState>();
-  late final TextEditingController _sku, _price, _rentalRate, _stock;
-  int? _sizeId;
+  late final TextEditingController _sku, _price, _rentalRate, _stock, _lengthCm;
+  late final TextEditingController _sizeLabel;
   bool _saving = false;
   String? _error;
   @override
@@ -259,7 +244,10 @@ class _VariantEditDialogState extends State<VariantEditDialog> {
           ? ''
           : widget.variant!['saleStock'].toString(),
     );
-    _sizeId = widget.variant?['sizeId'] as int?;
+    _lengthCm = TextEditingController(
+      text: widget.variant?['lengthCm']?.toString() ?? '',
+    );
+    _sizeLabel = TextEditingController(text: widget.variant?['sizeLabel'] as String? ?? widget.variant?['size'] as String? ?? '');
   }
 
   @override
@@ -268,6 +256,8 @@ class _VariantEditDialogState extends State<VariantEditDialog> {
     _price.dispose();
     _rentalRate.dispose();
     _stock.dispose();
+    _lengthCm.dispose();
+    _sizeLabel.dispose();
     super.dispose();
   }
 
@@ -284,7 +274,9 @@ class _VariantEditDialogState extends State<VariantEditDialog> {
         '${widget.path}${isEditing ? '/${widget.variant!['id']}' : ''}',
         body: {
           'sku': _sku.text.trim(),
-          'sizeId': _sizeId,
+          'sizeId': null,
+          'sizeLabel': widget.isSki ? null : _sizeLabel.text.trim(),
+          'lengthCm': widget.isSki ? int.parse(_lengthCm.text.trim()) : null,
           'salePrice': double.parse(_price.text.trim().replaceAll(',', '.')),
           'rentalDailyRate': double.parse(
             _rentalRate.text.trim().replaceAll(',', '.'),
@@ -327,20 +319,28 @@ class _VariantEditDialogState extends State<VariantEditDialog> {
                     : null,
               ),
               const SizedBox(height: 12),
-              DropdownButtonFormField<int>(
-                initialValue: _sizeId,
-                decoration: const InputDecoration(labelText: 'Veličina'),
-                items: widget.sizes
-                    .map(
-                      (x) => DropdownMenuItem<int>(
-                        value: x['id'] as int,
-                        child: Text(x['name'] as String),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (v) => _sizeId = v,
-                validator: (v) => v == null ? 'Odaberite veličinu.' : null,
-              ),
+              if (widget.isSki)
+                TextFormField(
+                  controller: _lengthCm,
+                  decoration: const InputDecoration(
+                    labelText: 'Dužina skije (cm)',
+                    hintText: 'npr. 165',
+                  ),
+                  keyboardType: TextInputType.number,
+                  validator: (v) {
+                    final value = int.tryParse(v?.trim() ?? '');
+                    return value == null || value < 50 || value > 250
+                        ? 'Unesite dužinu od 50 do 250 cm.'
+                        : null;
+                  },
+                )
+              else
+                TextFormField(
+                  controller: _sizeLabel,
+                  maxLength: 120,
+                  decoration: const InputDecoration(labelText: 'Veli\u010dina ili oznaka varijante', hintText: 'npr. 42, M ili 155 cm'),
+                  validator: (v) => v == null || v.trim().isEmpty ? 'Unesite veli\u010dinu ili oznaku.' : null,
+                ),
               const SizedBox(height: 16),
               TextFormField(
                 controller: _price,

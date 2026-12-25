@@ -144,6 +144,21 @@ namespace SkiHub.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("SkiHub.Api.Data.CategoryBrand", b =>
+                {
+                    b.Property<int>("CategoryId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("BrandId")
+                        .HasColumnType("int");
+
+                    b.HasKey("CategoryId", "BrandId");
+
+                    b.HasIndex("BrandId");
+
+                    b.ToTable("CategoryBrands");
+                });
+
             modelBuilder.Entity("SkiHub.Api.Data.CustomerOrder", b =>
                 {
                     b.Property<int>("Id")
@@ -299,6 +314,10 @@ namespace SkiHub.Api.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<string>("SpecificationsJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("BrandId");
@@ -335,6 +354,9 @@ namespace SkiHub.Api.Data.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<int?>("LengthCm")
+                        .HasColumnType("int");
+
                     b.Property<int>("ProductId")
                         .HasColumnType("int");
 
@@ -351,6 +373,10 @@ namespace SkiHub.Api.Data.Migrations
 
                     b.Property<int?>("SizeId")
                         .HasColumnType("int");
+
+                    b.Property<string>("SizeLabel")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
 
                     b.Property<string>("Sku")
                         .IsRequired()
@@ -369,6 +395,8 @@ namespace SkiHub.Api.Data.Migrations
                     b.ToTable("ProductVariants", t =>
                         {
                             t.HasCheckConstraint("CK_ProductVariant_Price", "[SalePrice] >= 0 AND [RentalDailyRate] >= 0");
+
+                            t.HasCheckConstraint("CK_ProductVariant_SkiLength", "[LengthCm] IS NULL OR ([LengthCm] >= 50 AND [LengthCm] <= 250)");
 
                             t.HasCheckConstraint("CK_ProductVariant_Stock", "[SaleStock] >= 0");
                         });
@@ -592,6 +620,25 @@ namespace SkiHub.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Role");
+                });
+
+            modelBuilder.Entity("SkiHub.Api.Data.CategoryBrand", b =>
+                {
+                    b.HasOne("SkiHub.Api.Data.Brand", "Brand")
+                        .WithMany()
+                        .HasForeignKey("BrandId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SkiHub.Api.Data.Category", "Category")
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Brand");
+
+                    b.Navigation("Category");
                 });
 
             modelBuilder.Entity("SkiHub.Api.Data.CustomerOrder", b =>

@@ -28,7 +28,7 @@ public sealed class RentalService(SkiHubDbContext db)
                 .SingleAsync(x => x.Id == group.ProductVariantId);
             var shop = await db.Shops.AsNoTracking().SingleAsync(x => x.Id == group.ShopId);
             if (group.Count - reserved > 0 && variant.RentalDailyRate > 0)
-                results.Add(new(variant.Id, variant.Product.Name, variant.Sku, variant.Size?.Name ?? "Nije određena", variant.RentalDailyRate,
+                results.Add(new(variant.Id, variant.Product.Name, variant.Sku, VariantDimension.Display(variant), variant.RentalDailyRate,
                     group.Count - reserved, shop.Id, shop.Name));
         }
         return results.OrderBy(x => x.Product).ThenBy(x => x.Size).ToArray();
@@ -100,6 +100,6 @@ public sealed class RentalService(SkiHubDbContext db)
 
     private static RentalReservationResponse ToResponse(RentalReservation x) => new(x.Id, x.UserId,
         $"{x.User.FirstName} {x.User.LastName}", x.ProductVariantId, x.ProductVariant.Product.Name, x.ProductVariant.Sku,
-        x.ProductVariant.Size?.Name ?? "Nije određena", x.ShopId, x.Shop.Name, x.StartDate, x.EndDate, x.Quantity,
+        VariantDimension.Display(x.ProductVariant), x.ShopId, x.Shop.Name, x.StartDate, x.EndDate, x.Quantity,
         x.DailyRate, x.Status, x.CreatedAtUtc);
 }

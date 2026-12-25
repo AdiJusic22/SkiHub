@@ -5,12 +5,20 @@ public class UserRole { public int Id { get; set; } public required string Name 
 
 public class Category { public int Id { get; set; } public required string Name { get; set; } }
 public class Brand { public int Id { get; set; } public required string Name { get; set; } }
+public class CategoryBrand { public int CategoryId { get; set; } public Category Category { get; set; } = null!; public int BrandId { get; set; } public Brand Brand { get; set; } = null!; }
 public class EquipmentSize { public int Id { get; set; } public required string Name { get; set; } }
 public class SkiResort { public int Id { get; set; } public required string Name { get; set; } }
 public class Shop { public int Id { get; set; } public required string Name { get; set; } public int SkiResortId { get; set; } public SkiResort SkiResort { get; set; } = null!; }
-public class Product { public int Id { get; set; } public required string Name { get; set; } public int CategoryId { get; set; } public Category Category { get; set; } = null!; public int BrandId { get; set; } public Brand Brand { get; set; } = null!; }
+public class Product { public int Id { get; set; } public required string Name { get; set; } public int CategoryId { get; set; } public Category Category { get; set; } = null!; public int BrandId { get; set; } public Brand Brand { get; set; } = null!; public string SpecificationsJson { get; set; } = "{}"; }
 public class ProductPhoto { public int ProductId { get; set; } public Product Product { get; set; } = null!; public required byte[] Data { get; set; } public required string ContentType { get; set; } }
-public class ProductVariant { public int Id { get; set; } public int ProductId { get; set; } public Product Product { get; set; } = null!; public required string Sku { get; set; } public int? SizeId { get; set; } public EquipmentSize? Size { get; set; } public decimal SalePrice { get; set; } public decimal RentalDailyRate { get; set; } public int SaleStock { get; set; } }
+public class ProductVariant { public int Id { get; set; } public int ProductId { get; set; } public Product Product { get; set; } = null!; public required string Sku { get; set; } public int? SizeId { get; set; } public EquipmentSize? Size { get; set; } public string? SizeLabel { get; set; } public int? LengthCm { get; set; } public decimal SalePrice { get; set; } public decimal RentalDailyRate { get; set; } public int SaleStock { get; set; } }
+
+public static class VariantDimension
+{
+    public static string Display(ProductVariant variant) => variant.LengthCm is int cm
+        ? $"{cm} cm"
+        : variant.SizeLabel ?? variant.Size?.Name ?? (variant.Product.CategoryId == CategoryIds.Skis ? "Dužina nije unesena" : "Veličina nije određena");
+}
 public enum OrderFulfillment { Delivery = 1, Pickup = 2 }
 public enum OrderStatus { Received = 1, Processing = 2, Shipped = 3, ReadyForPickup = 4, Completed = 5, Cancelled = 6 }
 public class CustomerOrder { public int Id { get; set; } public int UserId { get; set; } public AppUser User { get; set; } = null!; public DateTime CreatedAtUtc { get; set; } public OrderFulfillment Fulfillment { get; set; } public OrderStatus Status { get; set; } public required string Address { get; set; } public decimal Total { get; set; } public List<CustomerOrderItem> Items { get; set; } = []; }

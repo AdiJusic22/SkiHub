@@ -45,13 +45,19 @@ public sealed class CatalogController(CatalogService catalog) : ControllerBase
     [HttpGet("{type:regex(^(categories|brands)$)}")]
     public async Task<IActionResult> Categories([FromQuery, Range(1, int.MaxValue)] int page = 1,
         [FromQuery, Range(1, 100)] int pageSize = 20, [FromQuery, MaxLength(100)] string? search = null,
-        [FromRoute] string type = "categories") => Ok(await catalog.LookupsAsync(type == "categories", search, page, pageSize));
+        [FromQuery, Range(1, int.MaxValue)] int? categoryId = null,
+        [FromRoute] string type = "categories") => Ok(await catalog.LookupsAsync(type == "categories", categoryId, search, page, pageSize));
 
     [HttpPost("{type:regex(^(categories|brands)$)}")]
     [Authorize(Roles = RoleNames.Admin)]
     public async Task<IActionResult> CreateLookup(string type, LookupRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.Name)) return BadRequest(new { message = "Naziv je obavezan." });
+        if (type == "brands" && request.CategoryId.HasValue)
+        {
+            var (brandId, error) = await catalog.CreateBrandForCategoryAsync(request.Name, request.CategoryId.Value);
+            return error is not null ? BadRequest(new { message = error }) : StatusCode(StatusCodes.Status201Created, new { id = brandId });
+        }
         var id = await catalog.CreateLookupAsync(type == "categories", request.Name);
         return StatusCode(StatusCodes.Status201Created, new { id });
     }

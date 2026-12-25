@@ -1,4 +1,5 @@
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using SkiHub.Api.Data;
 
@@ -18,18 +19,22 @@ public sealed class ProductRequest
     [Required, MaxLength(200)] public string Name { get; set; } = "";
     [Range(1, int.MaxValue)] public int CategoryId { get; set; }
     [Range(1, int.MaxValue)] public int BrandId { get; set; }
+    public Dictionary<string, string> Specifications { get; set; } = [];
 }
 
-public sealed record ProductResponse(int Id, string Name, int CategoryId, string Category, int BrandId, string Brand, decimal? MinPrice, int TotalStock, bool HasPhoto);
+public sealed record ProductResponse(int Id, string Name, int CategoryId, string Category, int BrandId, string Brand, decimal? MinPrice, int TotalStock, bool HasPhoto, Dictionary<string, string> Specifications);
 public sealed record PagedResponse<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalCount);
 public sealed class LookupResponse { public int Id { get; init; } public string Name { get; init; } = ""; }
 public sealed class LookupRequest
 {
     [Required, MaxLength(120)] public string Name { get; set; } = "";
+    [Range(1, int.MaxValue)] public int? CategoryId { get; set; }
 }
 
 public sealed class CatalogService(SkiHubDbContext db)
 {
+    private static string SerializeSpecs(Dictionary<string, string>? specs) => JsonSerializer.Serialize((specs ?? []).Where(x => !string.IsNullOrWhiteSpace(x.Value)).ToDictionary(x => x.Key, x => x.Value.Trim()));
+
     public async Task<PagedResponse<ProductResponse>> SearchAsync(ProductSearch request)
     {
         var query = db.Products.AsNoTracking().AsQueryable();
@@ -44,7 +49,7 @@ public sealed class CatalogService(SkiHubDbContext db)
             .Select(p => new ProductResponse(p.Id, p.Name, p.CategoryId, p.Category.Name, p.BrandId, p.Brand.Name,
                 db.ProductVariants.Where(v => v.ProductId == p.Id).Min(v => (decimal?)v.SalePrice),
                 db.ProductVariants.Where(v => v.ProductId == p.Id).Sum(v => (int?)v.SaleStock) ?? 0,
-                db.ProductPhotos.Any(photo => photo.ProductId == p.Id)))
+                db.ProductPhotos.Any(photo => photo.ProductId == p.Id), JsonSerializer.Deserialize<Dictionary<string, string>>(p.SpecificationsJson, (System.Text.Json.JsonSerializerOptions?)null) ?? new()))
             .ToListAsync();
         return new(items, request.Page, request.PageSize, count);
     }
@@ -54,7 +59,7 @@ public sealed class CatalogService(SkiHubDbContext db)
         .Select(p => new ProductResponse(p.Id, p.Name, p.CategoryId, p.Category.Name, p.BrandId, p.Brand.Name,
             db.ProductVariants.Where(v => v.ProductId == p.Id).Min(v => (decimal?)v.SalePrice),
             db.ProductVariants.Where(v => v.ProductId == p.Id).Sum(v => (int?)v.SaleStock) ?? 0,
-            db.ProductPhotos.Any(photo => photo.ProductId == p.Id)))
+            db.ProductPhotos.Any(photo => photo.ProductId == p.Id), JsonSerializer.Deserialize<Dictionary<string, string>>(p.SpecificationsJson, (System.Text.Json.JsonSerializerOptions?)null) ?? new()))
         .SingleOrDefaultAsync();
 
     public async Task<(int? Id, string? Error)> CreateAsync(ProductRequest request)
@@ -63,7 +68,9 @@ public sealed class CatalogService(SkiHubDbContext db)
             return (null, "Odabrana kategorija ne postoji.");
         if (!await db.Brands.AnyAsync(b => b.Id == request.BrandId))
             return (null, "Odabrani brend ne postoji.");
-        var product = new Product { Name = request.Name.Trim(), CategoryId = request.CategoryId, BrandId = request.BrandId };
+        if (!await db.CategoryBrands.AnyAsync(x => x.CategoryId == request.CategoryId && x.BrandId == request.BrandId))
+            return (null, "Odaberite brend koji pripada odabranoj kategoriji.");
+        var product = new Product { Name = request.Name.Trim(), CategoryId = request.CategoryId, BrandId = request.BrandId, SpecificationsJson = SerializeSpecs(request.Specifications) };
         db.Products.Add(product);
         await db.SaveChangesAsync();
         return (product.Id, null);
@@ -75,18 +82,24 @@ public sealed class CatalogService(SkiHubDbContext db)
         if (product is null) return (false, null);
         if (!await db.Categories.AnyAsync(x => x.Id == request.CategoryId)) return (true, "Odabrana kategorija ne postoji.");
         if (!await db.Brands.AnyAsync(x => x.Id == request.BrandId)) return (true, "Odabrani brend ne postoji.");
+        if (!await db.CategoryBrands.AnyAsync(x => x.CategoryId == request.CategoryId && x.BrandId == request.BrandId))
+            return (true, "Odaberite brend koji pripada odabranoj kategoriji.");
         product.Name = request.Name.Trim();
         product.CategoryId = request.CategoryId;
         product.BrandId = request.BrandId;
+        product.SpecificationsJson = SerializeSpecs(request.Specifications);
         await db.SaveChangesAsync();
         return (true, null);
     }
 
-    public async Task<PagedResponse<LookupResponse>> LookupsAsync(bool categories, string? search, int page, int pageSize)
+    public async Task<PagedResponse<LookupResponse>> LookupsAsync(bool categories, int? categoryId, string? search, int page, int pageSize)
     {
         IQueryable<LookupResponse> query = categories
             ? db.Categories.AsNoTracking().Select(x => new LookupResponse { Id = x.Id, Name = x.Name })
-            : db.Brands.AsNoTracking().Select(x => new LookupResponse { Id = x.Id, Name = x.Name });
+            : categoryId.HasValue
+                ? db.CategoryBrands.AsNoTracking().Where(x => x.CategoryId == categoryId.Value)
+                    .Select(x => new LookupResponse { Id = x.BrandId, Name = x.Brand.Name })
+                : db.Brands.AsNoTracking().Select(x => new LookupResponse { Id = x.Id, Name = x.Name });
         if (!string.IsNullOrWhiteSpace(search)) query = query.Where(x => x.Name.Contains(search.Trim()));
         var count = await query.CountAsync();
         var skip = (long)(page - 1) * pageSize;
@@ -99,6 +112,26 @@ public sealed class CatalogService(SkiHubDbContext db)
     {
         if (categories) { var item = new Category { Name = name.Trim() }; db.Categories.Add(item); await db.SaveChangesAsync(); return item.Id; }
         var brand = new Brand { Name = name.Trim() }; db.Brands.Add(brand); await db.SaveChangesAsync(); return brand.Id;
+    }
+
+    public async Task<(int? Id, string? Error)> CreateBrandForCategoryAsync(string name, int categoryId)
+    {
+        name = name.Trim();
+        if (string.IsNullOrWhiteSpace(name)) return (null, "Unesite naziv brenda.");
+        if (!await db.Categories.AnyAsync(x => x.Id == categoryId)) return (null, "Odabrana kategorija ne postoji.");
+        var brand = await db.Brands.OrderBy(x => x.Id).FirstOrDefaultAsync(x => x.Name == name);
+        if (brand is null)
+        {
+            brand = new Brand { Name = name };
+            db.Brands.Add(brand);
+            await db.SaveChangesAsync();
+        }
+        if (!await db.CategoryBrands.AnyAsync(x => x.CategoryId == categoryId && x.BrandId == brand.Id))
+        {
+            db.CategoryBrands.Add(new CategoryBrand { CategoryId = categoryId, BrandId = brand.Id });
+            await db.SaveChangesAsync();
+        }
+        return (brand.Id, null);
     }
 
     public async Task<bool> UpdateLookupAsync(bool categories, int id, string name)

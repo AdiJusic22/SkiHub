@@ -46,7 +46,7 @@ public sealed class OrderService(SkiHubDbContext db, OrderEventPublisher publish
             var quantity = quantities[variant.Id];
             variant.SaleStock -= quantity;
             order.Items.Add(new CustomerOrderItem { ProductVariantId = variant.Id, ProductName = variant.Product.Name, Sku = variant.Sku,
-                Size = variant.Size?.Name ?? "Nije određena", UnitPrice = variant.SalePrice, Quantity = quantity });
+                Size = VariantDimension.Display(variant), UnitPrice = variant.SalePrice, Quantity = quantity });
             order.Total += variant.SalePrice * quantity;
         }
         db.CustomerOrders.Add(order);

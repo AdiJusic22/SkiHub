@@ -13,10 +13,10 @@ class DashboardPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: const Color(0xfff2f6f8),
     appBar: AppBar(
       title: const Text('SkiHub administracija'),
       actions: [
+        const ThemeToggleButton(),
         Center(child: Text(name)),
         const SizedBox(width: 16),
         TextButton.icon(

@@ -37,11 +37,12 @@ class _OrdersPageState extends State<OrdersPage> {
         'GET',
         '/api/orders?page=$_page&pageSize=20',
       );
-      if (mounted)
+      if (mounted) {
         setState(() {
           _orders = (data['items'] as List).cast<Map<String, dynamic>>();
           _total = data['totalCount'] as int;
         });
+      }
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } finally {
@@ -58,9 +59,10 @@ class _OrdersPageState extends State<OrdersPage> {
       );
       await _load();
     } on ApiException catch (e) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(e.message)));
+      }
     }
   }
 
@@ -89,6 +91,7 @@ class _OrdersPageState extends State<OrdersPage> {
     appBar: AppBar(
       title: const Text('Narudžbe'),
       actions: [
+        const ThemeToggleButton(),
         Center(child: Text(widget.name)),
         const SizedBox(width: 16),
         IconButton(
