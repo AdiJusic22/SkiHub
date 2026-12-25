@@ -31,6 +31,7 @@ builder.Services.AddScoped<OrderService>();
 builder.Services.AddSingleton<OrderEventPublisher>();
 builder.Services.AddScoped<NotificationService>();
 builder.Services.AddScoped<RentalService>();
+builder.Services.AddScoped<RentalInventoryService>();
 builder.Services.AddControllers();
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
 {

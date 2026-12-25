@@ -10,8 +10,49 @@ namespace SkiHub.Api.Controllers;
 [ApiController]
 [Route("api/rentals")]
 [Authorize]
-public sealed class RentalsController(RentalService rentals) : ControllerBase
+public sealed class RentalsController(RentalService rentals, RentalInventoryService inventory) : ControllerBase
 {
+    [HttpGet("shops")]
+    public async Task<IActionResult> Shops() => Ok(new { items = await inventory.ShopsAsync() });
+
+    [HttpGet("variants")]
+    public async Task<IActionResult> RentalVariants([FromQuery, Range(1, int.MaxValue)] int page = 1,
+        [FromQuery, Range(1, 100)] int pageSize = 100, [FromQuery, MaxLength(100)] string? search = null)
+        => Ok(await inventory.VariantsAsync(page, pageSize, search));
+
+    [HttpPost("shops")]
+    [Authorize(Roles = RoleNames.Admin + "," + RoleNames.RentalEmployee)]
+    public async Task<IActionResult> CreateShop(CreateRentalShopRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.ResortName) || request.ResortName.Length > 160 ||
+            string.IsNullOrWhiteSpace(request.ShopName) || request.ShopName.Length > 160)
+            return BadRequest(new { message = "Nazivi skijališta i poslovnice su obavezni i mogu imati do 160 znakova." });
+        var (shop, error) = await inventory.CreateShopAsync(request);
+        return error is not null ? Conflict(new { message = error }) : Created("/api/rentals/shops", shop);
+    }
+
+    [HttpGet("inventory")]
+    public async Task<IActionResult> Inventory([FromQuery, Range(1, int.MaxValue)] int page = 1,
+        [FromQuery, Range(1, 100)] int pageSize = 20, [FromQuery, Range(1, int.MaxValue)] int? shopId = null,
+        [FromQuery, MaxLength(100)] string? search = null) => Ok(await inventory.UnitsAsync(page, pageSize, shopId, search));
+
+    [HttpPost("inventory")]
+    [Authorize(Roles = RoleNames.Admin + "," + RoleNames.RentalEmployee)]
+    public async Task<IActionResult> CreateUnit(CreateRentalUnitRequest request)
+    {
+        if (request.VariantId <= 0 || request.ShopId <= 0) return BadRequest(new { message = "Odaberite varijantu proizvoda i poslovnicu." });
+        var (unit, error) = await inventory.CreateUnitAsync(request);
+        return error is not null ? Conflict(new { message = error }) : Created("/api/rentals/inventory", unit);
+    }
+
+    [HttpPut("inventory/{id:int}/status")]
+    [Authorize(Roles = RoleNames.Admin + "," + RoleNames.RentalEmployee)]
+    public async Task<IActionResult> SetUnitStatus(int id, ChangeEquipmentStatusRequest request)
+    {
+        var (found, error) = await inventory.SetUnitStatusAsync(id, request.Status);
+        return !found ? NotFound() : error is not null ? Conflict(new { message = error }) : NoContent();
+    }
+
     [HttpGet("availability")]
     public async Task<IActionResult> Availability([FromQuery] DateOnly startDate, [FromQuery] DateOnly endDate,
         [FromQuery, Range(1, int.MaxValue)] int? shopId = null)
@@ -58,3 +99,4 @@ public sealed class RentalsController(RentalService rentals) : ControllerBase
 }
 
 public sealed class ChangeRentalStatusRequest { public RentalStatus Status { get; set; } }
+public sealed class ChangeEquipmentStatusRequest { public EquipmentStatus Status { get; set; } }
