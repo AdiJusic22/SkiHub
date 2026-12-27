@@ -261,6 +261,43 @@ namespace SkiHub.Api.Data.Migrations
                     b.ToTable("EquipmentSizes");
                 });
 
+            modelBuilder.Entity("SkiHub.Api.Data.EquipmentStatusHistory", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("ChangedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("ChangedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("EquipmentUnitId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Note")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("PreviousStatus")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChangedByUserId");
+
+                    b.HasIndex("EquipmentUnitId", "ChangedAtUtc");
+
+                    b.ToTable("EquipmentStatusHistory");
+                });
+
             modelBuilder.Entity("SkiHub.Api.Data.EquipmentUnit", b =>
                 {
                     b.Property<int>("Id")
@@ -283,6 +320,16 @@ namespace SkiHub.Api.Data.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("int");
 
+                    b.Property<DateTime?>("StatusChangedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("StatusChangedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("StatusNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("InventoryCode")
@@ -291,6 +338,8 @@ namespace SkiHub.Api.Data.Migrations
                     b.HasIndex("ProductVariantId");
 
                     b.HasIndex("ShopId");
+
+                    b.HasIndex("StatusChangedByUserId");
 
                     b.ToTable("EquipmentUnits");
                 });
@@ -420,10 +469,33 @@ namespace SkiHub.Api.Data.Migrations
                     b.Property<DateOnly>("EndDate")
                         .HasColumnType("date");
 
+                    b.Property<DateTime?>("IssuedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("IssuedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("LateFee")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<int>("ProductVariantId")
                         .HasColumnType("int");
 
                     b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ReturnCondition")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ReturnNotes")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("ReturnedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("ReturnedByUserId")
                         .HasColumnType("int");
 
                     b.Property<int>("ShopId")
@@ -440,7 +512,11 @@ namespace SkiHub.Api.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("IssuedByUserId");
+
                     b.HasIndex("ProductVariantId");
+
+                    b.HasIndex("ReturnedByUserId");
 
                     b.HasIndex("UserId");
 
@@ -450,8 +526,25 @@ namespace SkiHub.Api.Data.Migrations
                         {
                             t.HasCheckConstraint("CK_RentalReservation_Dates", "[EndDate] >= [StartDate]");
 
+                            t.HasCheckConstraint("CK_RentalReservation_LateFee", "[LateFee] >= 0");
+
                             t.HasCheckConstraint("CK_RentalReservation_Quantity", "[Quantity] > 0");
                         });
+                });
+
+            modelBuilder.Entity("SkiHub.Api.Data.RentalReservationUnit", b =>
+                {
+                    b.Property<int>("RentalReservationId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("EquipmentUnitId")
+                        .HasColumnType("int");
+
+                    b.HasKey("RentalReservationId", "EquipmentUnitId");
+
+                    b.HasIndex("EquipmentUnitId");
+
+                    b.ToTable("RentalReservationUnits");
                 });
 
             modelBuilder.Entity("SkiHub.Api.Data.ResortDailyCapacity", b =>
@@ -671,6 +764,25 @@ namespace SkiHub.Api.Data.Migrations
                     b.Navigation("ProductVariant");
                 });
 
+            modelBuilder.Entity("SkiHub.Api.Data.EquipmentStatusHistory", b =>
+                {
+                    b.HasOne("SkiHub.Api.Data.AppUser", "ChangedByUser")
+                        .WithMany()
+                        .HasForeignKey("ChangedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SkiHub.Api.Data.EquipmentUnit", "EquipmentUnit")
+                        .WithMany()
+                        .HasForeignKey("EquipmentUnitId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ChangedByUser");
+
+                    b.Navigation("EquipmentUnit");
+                });
+
             modelBuilder.Entity("SkiHub.Api.Data.EquipmentUnit", b =>
                 {
                     b.HasOne("SkiHub.Api.Data.ProductVariant", "ProductVariant")
@@ -685,9 +797,16 @@ namespace SkiHub.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("SkiHub.Api.Data.AppUser", "StatusChangedByUser")
+                        .WithMany()
+                        .HasForeignKey("StatusChangedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("ProductVariant");
 
                     b.Navigation("Shop");
+
+                    b.Navigation("StatusChangedByUser");
                 });
 
             modelBuilder.Entity("SkiHub.Api.Data.Product", b =>
@@ -740,11 +859,21 @@ namespace SkiHub.Api.Data.Migrations
 
             modelBuilder.Entity("SkiHub.Api.Data.RentalReservation", b =>
                 {
+                    b.HasOne("SkiHub.Api.Data.AppUser", "IssuedByUser")
+                        .WithMany()
+                        .HasForeignKey("IssuedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("SkiHub.Api.Data.ProductVariant", "ProductVariant")
                         .WithMany()
                         .HasForeignKey("ProductVariantId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("SkiHub.Api.Data.AppUser", "ReturnedByUser")
+                        .WithMany()
+                        .HasForeignKey("ReturnedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("SkiHub.Api.Data.Shop", "Shop")
                         .WithMany()
@@ -758,11 +887,34 @@ namespace SkiHub.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.Navigation("IssuedByUser");
+
                     b.Navigation("ProductVariant");
+
+                    b.Navigation("ReturnedByUser");
 
                     b.Navigation("Shop");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("SkiHub.Api.Data.RentalReservationUnit", b =>
+                {
+                    b.HasOne("SkiHub.Api.Data.EquipmentUnit", "EquipmentUnit")
+                        .WithMany()
+                        .HasForeignKey("EquipmentUnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SkiHub.Api.Data.RentalReservation", "Reservation")
+                        .WithMany("Units")
+                        .HasForeignKey("RentalReservationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("EquipmentUnit");
+
+                    b.Navigation("Reservation");
                 });
 
             modelBuilder.Entity("SkiHub.Api.Data.ResortDailyCapacity", b =>
@@ -801,6 +953,11 @@ namespace SkiHub.Api.Data.Migrations
             modelBuilder.Entity("SkiHub.Api.Data.CustomerOrder", b =>
                 {
                     b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("SkiHub.Api.Data.RentalReservation", b =>
+                {
+                    b.Navigation("Units");
                 });
 #pragma warning restore 612, 618
         }

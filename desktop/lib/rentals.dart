@@ -57,12 +57,53 @@ class _RentalsPageState extends State<RentalsPage> {
     _ => 'Nepoznat status',
   };
 
+  String _returnConditionName(int? value) => switch (value) {
+    1 => 'ispravno',
+    2 => 'za servis',
+    3 => 'osteceno',
+    _ => 'nije evidentirano',
+  };
+
+  String _reservationDetails(Map<String, dynamic> r, int status) {
+    final lines = <String>[
+      '${r['customer']} | ${r['shop']} | ${r['startDate']} - ${r['endDate']}',
+      '${_statusName(status)} | ${r['dailyRate']} EUR/dan',
+    ];
+    if (r['issuedAtUtc'] != null)
+      lines.add(
+        'Izdato: ${r['issuedAtUtc']} | ${r['issuedBy'] ?? 'zaposlenik'}',
+      );
+    if (r['returnedAtUtc'] != null) {
+      lines.add(
+        'Povrat: ${r['returnedAtUtc']} | ${r['returnedBy'] ?? 'zaposlenik'}',
+      );
+      lines.add(
+        'Stanje: ${_returnConditionName(r['returnCondition'] as int?)} | naknada ${r['lateFee']} EUR',
+      );
+      final codes = (r['inventoryCodes'] as List? ?? []).cast<String>();
+      if (codes.isNotEmpty)
+        lines.add('Inventarski kodovi: ${codes.join(', ')}');
+      final notes = r['returnNotes'] as String?;
+      if (notes != null && notes.isNotEmpty) lines.add('Napomena: $notes');
+    }
+    return lines.join('\n');
+  }
+
   Future<void> _status(Map<String, dynamic> reservation, int value) async {
+    Map<String, dynamic> body = {'status': value};
+    if (value == 3) {
+      final result = await showDialog<Map<String, dynamic>>(
+        context: context,
+        builder: (_) => const RentalReturnDialog(),
+      );
+      if (result == null) return;
+      body = {...body, ...result};
+    }
     try {
       await widget.api._request(
         'PUT',
         '/api/rentals/reservations/${reservation['id']}/status',
-        body: {'status': value},
+        body: body,
       );
       await _load();
     } on ApiException catch (e) {
@@ -130,9 +171,7 @@ class _RentalsPageState extends State<RentalsPage> {
                               title: Text(
                                 '${r['product']} · ${r['size']} · ${r['quantity']} kom.',
                               ),
-                              subtitle: Text(
-                                '${r['customer']} · ${r['shop']} · ${r['startDate']} – ${r['endDate']}\n${_statusName(status)} · ${r['dailyRate']} EUR/dan',
-                              ),
+                              subtitle: Text(_reservationDetails(r, status)),
                               isThreeLine: true,
                               trailing: Wrap(
                                 spacing: 8,
@@ -259,6 +298,7 @@ class _RentalInventoryPageState extends State<RentalInventoryPage> {
     1 => 'Dostupno',
     2 => 'Servis',
     3 => 'Oštećeno',
+    4 => 'Izdato',
     _ => 'Nepoznato',
   };
 
@@ -336,13 +376,70 @@ class _RentalInventoryPageState extends State<RentalInventoryPage> {
   }
 
   Future<void> _setStatus(Map<String, dynamic> unit, int status) async {
+    final note = await showDialog<String>(
+      context: context,
+      builder: (_) => EquipmentStatusDialog(
+        status: status,
+        requiresNote: status != 1 || unit['status'] != 1,
+      ),
+    );
+    if (note == null) return;
     try {
       await widget.api._request(
         'PUT',
         '/api/rentals/inventory/${unit['id']}/status',
-        body: {'status': status},
+        body: {'status': status, 'note': note},
       );
       await _load();
+    } on ApiException catch (e) {
+      if (mounted)
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
+  Future<void> _showHistory(Map<String, dynamic> unit) async {
+    try {
+      final result = await widget.api._request(
+        'GET',
+        '/api/rentals/inventory/${unit['id']}/history?page=1&pageSize=20',
+      );
+      if (!mounted) return;
+      final entries = (result['items'] as List).cast<Map<String, dynamic>>();
+      await showDialog<void>(
+        context: context,
+        builder: (_) => AlertDialog(
+          title: Text('Historija: ${unit['inventoryCode']}'),
+          content: SizedBox(
+            width: 520,
+            height: 360,
+            child: entries.isEmpty
+                ? const Center(child: Text('Nema promjena stanja.'))
+                : ListView.separated(
+                    itemCount: entries.length,
+                    separatorBuilder: (_, _) => const Divider(),
+                    itemBuilder: (_, i) {
+                      final entry = entries[i];
+                      return ListTile(
+                        dense: true,
+                        title: Text(
+                          '${_equipmentStatus(entry['previousStatus'] as int)} -> ${_equipmentStatus(entry['status'] as int)}',
+                        ),
+                        subtitle: Text(
+                          '${entry['changedAtUtc']} | ${entry['changedBy']}\n${entry['note']}',
+                        ),
+                      );
+                    },
+                  ),
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Zatvori'),
+            ),
+          ],
+        ),
+      );
     } on ApiException catch (e) {
       if (mounted)
         ScaffoldMessenger.of(context)
@@ -457,15 +554,35 @@ class _RentalInventoryPageState extends State<RentalInventoryPage> {
                           '${unit['inventoryCode']} · ${unit['product']} · ${unit['size']}',
                         ),
                         subtitle: Text(
-                          '${unit['sku']} · ${unit['shop']} · ${unit['dailyRate']} EUR/dan · ${_equipmentStatus(status)}',
+                          '${unit['sku']} | ${unit['shop']} | ${unit['dailyRate']} EUR/dan | ${_equipmentStatus(status)}'
+                          '${(unit['statusNote'] as String? ?? '').isEmpty ? '' : '\nNapomena: ${unit['statusNote']}'}',
                         ),
-                        trailing: PopupMenuButton<int>(
-                          tooltip: 'Promijeni stanje',
-                          onSelected: (value) => _setStatus(unit, value),
-                          itemBuilder: (_) => const [
-                            PopupMenuItem(value: 1, child: Text('Dostupno')),
-                            PopupMenuItem(value: 2, child: Text('Servis')),
-                            PopupMenuItem(value: 3, child: Text('Oštećeno')),
+                        trailing: Wrap(
+                          children: [
+                            IconButton(
+                              tooltip: 'Historija stanja',
+                              onPressed: () => _showHistory(unit),
+                              icon: const Icon(Icons.history),
+                            ),
+                            if (status != 4)
+                              PopupMenuButton<int>(
+                                tooltip: 'Promijeni stanje',
+                                onSelected: (value) => _setStatus(unit, value),
+                                itemBuilder: (_) => const [
+                                  PopupMenuItem(
+                                    value: 1,
+                                    child: Text('Dostupno / servis zavr?en'),
+                                  ),
+                                  PopupMenuItem(
+                                    value: 2,
+                                    child: Text('Blokiraj za servis'),
+                                  ),
+                                  PopupMenuItem(
+                                    value: 3,
+                                    child: Text('Ozna?i kao o?te?eno'),
+                                  ),
+                                ],
+                              ),
                           ],
                         ),
                       );
@@ -670,4 +787,158 @@ class _RentalUnitDialogState extends State<RentalUnitDialog> {
       ),
     ],
   );
+}
+
+class RentalReturnDialog extends StatefulWidget {
+  const RentalReturnDialog({super.key});
+  @override
+  State<RentalReturnDialog> createState() => _RentalReturnDialogState();
+}
+
+class _RentalReturnDialogState extends State<RentalReturnDialog> {
+  final _form = GlobalKey<FormState>();
+  final _notes = TextEditingController();
+  final _lateFee = TextEditingController(text: '0');
+  int _condition = 1;
+  @override
+  void dispose() {
+    _notes.dispose();
+    _lateFee.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    if (!_form.currentState!.validate()) return;
+    Navigator.pop(context, {
+      'condition': _condition,
+      'notes': _notes.text.trim(),
+      'lateFee': double.parse(_lateFee.text.trim().replaceAll(',', '.')),
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Evidencija povrata'),
+    content: SizedBox(
+      width: 420,
+      child: Form(
+        key: _form,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            DropdownButtonFormField<int>(
+              initialValue: _condition,
+              decoration: const InputDecoration(
+                labelText: 'Stanje vra\\u0107ene opreme',
+              ),
+              items: const [
+                DropdownMenuItem(value: 1, child: Text('Ispravno')),
+                DropdownMenuItem(
+                  value: 2,
+                  child: Text('Potrebno servisiranje'),
+                ),
+                DropdownMenuItem(value: 3, child: Text('O\\u0161te\\u0107eno')),
+              ],
+              onChanged: (value) => setState(() => _condition = value ?? 1),
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _notes,
+              maxLength: 500,
+              decoration: const InputDecoration(
+                labelText: 'Napomena o povratu',
+              ),
+            ),
+            TextFormField(
+              controller: _lateFee,
+              decoration: const InputDecoration(
+                labelText: 'Naknada za kasnjenje (EUR)',
+              ),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              validator: (value) =>
+                  value == null ||
+                      !RegExp(r'^\d{1,16}([.,]\d{1,2})?$')
+                          .hasMatch(value.trim())
+                  ? 'Unesite iznos sa najvise dvije decimale.'
+                  : null,
+            ),
+          ],
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Odustani'),
+      ),
+      FilledButton(onPressed: _save, child: const Text('Evidentiraj povrat')),
+    ],
+  );
+}
+
+class EquipmentStatusDialog extends StatefulWidget {
+  const EquipmentStatusDialog({
+    super.key,
+    required this.status,
+    required this.requiresNote,
+  });
+  final int status;
+  final bool requiresNote;
+  @override
+  State<EquipmentStatusDialog> createState() => _EquipmentStatusDialogState();
+}
+
+class _EquipmentStatusDialogState extends State<EquipmentStatusDialog> {
+  final _form = GlobalKey<FormState>();
+  final _note = TextEditingController();
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final requiresNote = widget.requiresNote;
+    return AlertDialog(
+      title: Text(
+        widget.status == 1
+            ? 'Vrati opremu u dostupno stanje'
+            : widget.status == 2
+            ? 'Blokiraj opremu za servis'
+            : 'Oznaci opremu kao ostecenu',
+      ),
+      content: SizedBox(
+        width: 400,
+        child: Form(
+          key: _form,
+          child: TextFormField(
+            controller: _note,
+            maxLength: 500,
+            autofocus: requiresNote,
+            decoration: const InputDecoration(labelText: 'Razlog ili napomena'),
+            validator: (value) =>
+                requiresNote && (value == null || value.trim().isEmpty)
+                ? 'Unesite razlog blokade.'
+                : null,
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Odustani'),
+        ),
+        FilledButton(
+          onPressed: () {
+            if (_form.currentState!.validate())
+              Navigator.pop(context, _note.text.trim());
+          },
+          child: const Text('Sacuvaj'),
+        ),
+      ],
+    );
+  }
 }

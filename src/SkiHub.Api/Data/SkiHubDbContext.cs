@@ -20,6 +20,8 @@ public class SkiHubDbContext(DbContextOptions<SkiHubDbContext> options) : DbCont
     public DbSet<UserNotification> UserNotifications => Set<UserNotification>();
     public DbSet<EquipmentUnit> EquipmentUnits => Set<EquipmentUnit>();
     public DbSet<RentalReservation> RentalReservations => Set<RentalReservation>();
+    public DbSet<RentalReservationUnit> RentalReservationUnits => Set<RentalReservationUnit>();
+    public DbSet<EquipmentStatusHistory> EquipmentStatusHistory => Set<EquipmentStatusHistory>();
     public DbSet<ResortDailyCapacity> ResortDailyCapacities => Set<ResortDailyCapacity>();
 
     protected override void OnModelCreating(ModelBuilder model)
@@ -93,10 +95,17 @@ public class SkiHubDbContext(DbContextOptions<SkiHubDbContext> options) : DbCont
         model.Entity<UserNotification>().HasIndex(x => new { x.UserId, x.CreatedAtUtc });
         model.Entity<UserNotification>().HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         model.Entity<EquipmentUnit>().Property(x => x.InventoryCode).HasMaxLength(80).IsRequired();
+        model.Entity<EquipmentUnit>().Property(x => x.StatusNote).HasMaxLength(500);
+        model.Entity<EquipmentUnit>().HasOne(x => x.StatusChangedByUser).WithMany().HasForeignKey(x => x.StatusChangedByUserId).OnDelete(DeleteBehavior.Restrict);
         model.Entity<EquipmentUnit>().HasIndex(x => x.InventoryCode).IsUnique();
         model.Entity<EquipmentUnit>().HasOne(x => x.ProductVariant).WithMany().HasForeignKey(x => x.ProductVariantId).OnDelete(DeleteBehavior.Restrict);
         model.Entity<EquipmentUnit>().HasOne(x => x.Shop).WithMany().HasForeignKey(x => x.ShopId).OnDelete(DeleteBehavior.Restrict);
         model.Entity<RentalReservation>().Property(x => x.DailyRate).HasPrecision(18, 2);
+        model.Entity<RentalReservation>().Property(x => x.LateFee).HasPrecision(18, 2);
+        model.Entity<RentalReservation>().Property(x => x.ReturnNotes).HasMaxLength(500);
+        model.Entity<RentalReservation>().ToTable(t => t.HasCheckConstraint("CK_RentalReservation_LateFee", "[LateFee] >= 0"));
+        model.Entity<RentalReservation>().HasOne(x => x.IssuedByUser).WithMany().HasForeignKey(x => x.IssuedByUserId).OnDelete(DeleteBehavior.Restrict);
+        model.Entity<RentalReservation>().HasOne(x => x.ReturnedByUser).WithMany().HasForeignKey(x => x.ReturnedByUserId).OnDelete(DeleteBehavior.Restrict);
         model.Entity<RentalReservation>().HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
         model.Entity<RentalReservation>().HasOne(x => x.ProductVariant).WithMany().HasForeignKey(x => x.ProductVariantId).OnDelete(DeleteBehavior.Restrict);
         model.Entity<RentalReservation>().HasOne(x => x.Shop).WithMany().HasForeignKey(x => x.ShopId).OnDelete(DeleteBehavior.Restrict);
@@ -106,6 +115,13 @@ public class SkiHubDbContext(DbContextOptions<SkiHubDbContext> options) : DbCont
             t.HasCheckConstraint("CK_RentalReservation_Dates", "[EndDate] >= [StartDate]");
             t.HasCheckConstraint("CK_RentalReservation_Quantity", "[Quantity] > 0");
         });
+        model.Entity<EquipmentStatusHistory>().Property(x => x.Note).HasMaxLength(500).IsRequired();
+        model.Entity<EquipmentStatusHistory>().HasOne(x => x.EquipmentUnit).WithMany().HasForeignKey(x => x.EquipmentUnitId).OnDelete(DeleteBehavior.Cascade);
+        model.Entity<EquipmentStatusHistory>().HasOne(x => x.ChangedByUser).WithMany().HasForeignKey(x => x.ChangedByUserId).OnDelete(DeleteBehavior.Restrict);
+        model.Entity<EquipmentStatusHistory>().HasIndex(x => new { x.EquipmentUnitId, x.ChangedAtUtc });
+        model.Entity<RentalReservationUnit>().HasKey(x => new { x.RentalReservationId, x.EquipmentUnitId });
+        model.Entity<RentalReservationUnit>().HasOne(x => x.Reservation).WithMany(x => x.Units).HasForeignKey(x => x.RentalReservationId).OnDelete(DeleteBehavior.Cascade);
+        model.Entity<RentalReservationUnit>().HasOne(x => x.EquipmentUnit).WithMany().HasForeignKey(x => x.EquipmentUnitId).OnDelete(DeleteBehavior.Restrict);
         model.Entity<ResortDailyCapacity>().HasIndex(x => new { x.SkiResortId, x.Date }).IsUnique();
         model.Entity<ResortDailyCapacity>().HasOne(x => x.SkiResort).WithMany().HasForeignKey(x => x.SkiResortId).OnDelete(DeleteBehavior.Restrict);
         model.Entity<ResortDailyCapacity>().ToTable(t => t.HasCheckConstraint("CK_Capacity_Range", "[Capacity] >= 0 AND [Reserved] >= 0 AND [Reserved] <= [Capacity]"));

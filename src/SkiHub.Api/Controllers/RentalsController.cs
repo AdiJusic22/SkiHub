@@ -36,6 +36,15 @@ public sealed class RentalsController(RentalService rentals, RentalInventoryServ
         [FromQuery, Range(1, 100)] int pageSize = 20, [FromQuery, Range(1, int.MaxValue)] int? shopId = null,
         [FromQuery, MaxLength(100)] string? search = null) => Ok(await inventory.UnitsAsync(page, pageSize, shopId, search));
 
+    [HttpGet("inventory/{id:int}/history")]
+    [Authorize(Roles = RoleNames.Admin + "," + RoleNames.RentalEmployee)]
+    public async Task<IActionResult> UnitHistory(int id, [FromQuery, Range(1, int.MaxValue)] int page = 1,
+        [FromQuery, Range(1, 100)] int pageSize = 20)
+    {
+        var history = await inventory.HistoryAsync(id, page, pageSize);
+        return history is null ? NotFound() : Ok(history);
+    }
+
     [HttpPost("inventory")]
     [Authorize(Roles = RoleNames.Admin + "," + RoleNames.RentalEmployee)]
     public async Task<IActionResult> CreateUnit(CreateRentalUnitRequest request)
@@ -49,7 +58,8 @@ public sealed class RentalsController(RentalService rentals, RentalInventoryServ
     [Authorize(Roles = RoleNames.Admin + "," + RoleNames.RentalEmployee)]
     public async Task<IActionResult> SetUnitStatus(int id, ChangeEquipmentStatusRequest request)
     {
-        var (found, error) = await inventory.SetUnitStatusAsync(id, request.Status);
+        var actorUserId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var (found, error) = await inventory.SetUnitStatusAsync(id, request.Status, request.Note ?? "", actorUserId);
         return !found ? NotFound() : error is not null ? Conflict(new { message = error }) : NoContent();
     }
 
@@ -93,10 +103,24 @@ public sealed class RentalsController(RentalService rentals, RentalInventoryServ
     public async Task<IActionResult> SetStatus(int id, ChangeRentalStatusRequest request)
     {
         if (!Enum.IsDefined(request.Status)) return BadRequest(new { message = "Nepoznat status rezervacije." });
-        var (found, error) = await rentals.SetStatusAsync(id, request.Status);
+        var actorUserId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var returnRequest = request.Status == RentalStatus.Returned
+            ? new RentalReturnRequest(request.Condition ?? (RentalReturnCondition)0, request.Notes ?? "", request.LateFee ?? 0)
+            : null;
+        var (found, error) = await rentals.SetStatusAsync(id, request.Status, actorUserId, returnRequest);
         return !found ? NotFound() : error is not null ? Conflict(new { message = error }) : NoContent();
     }
 }
 
-public sealed class ChangeRentalStatusRequest { public RentalStatus Status { get; set; } }
-public sealed class ChangeEquipmentStatusRequest { public EquipmentStatus Status { get; set; } }
+public sealed class ChangeRentalStatusRequest
+{
+    public RentalStatus Status { get; set; }
+    public RentalReturnCondition? Condition { get; set; }
+    [MaxLength(500)] public string? Notes { get; set; }
+    [Range(typeof(decimal), "0", "9999999999999999.99")] public decimal? LateFee { get; set; }
+}
+public sealed class ChangeEquipmentStatusRequest
+{
+    public EquipmentStatus Status { get; set; }
+    [MaxLength(500)] public string? Note { get; set; }
+}
