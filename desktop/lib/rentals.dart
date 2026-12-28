@@ -49,6 +49,53 @@ class _RentalsPageState extends State<RentalsPage> {
     }
   }
 
+  Future<void> _createReservation() async {
+    try {
+      final responses = await Future.wait([
+        widget.api._request('GET', '/api/rentals/shops'),
+        widget.api._request('GET', '/api/rentals/variants?page=1&pageSize=100'),
+      ]);
+      final shops = (responses[0]['items'] as List)
+          .cast<Map<String, dynamic>>();
+      final variants = (responses[1]['items'] as List)
+          .cast<Map<String, dynamic>>();
+      if (!mounted) return;
+      if (shops.isEmpty || variants.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Za rezervaciju prvo unesite poslovnicu i opremu s cijenom najma.',
+            ),
+          ),
+        );
+        return;
+      }
+      final request = await showDialog<Map<String, dynamic>>(
+        context: context,
+        builder: (_) =>
+            RentalReservationDialog(shops: shops, variants: variants),
+      );
+      if (request == null || !mounted) return;
+      await widget.api._request(
+        'POST',
+        '/api/rentals/reservations/admin',
+        body: request,
+      );
+      _page = 1;
+      await _load();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Rezervacija je napravljena.')),
+        );
+      }
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    }
+  }
+
   String _statusName(int value) => switch (value) {
     1 => 'Rezervisano',
     2 => 'Izdato',
@@ -119,6 +166,11 @@ class _RentalsPageState extends State<RentalsPage> {
       title: const Text('Rentanje'),
       actions: [
         const ThemeToggleButton(),
+        FilledButton.tonalIcon(
+          onPressed: _loading ? null : _createReservation,
+          icon: const Icon(Icons.add_task),
+          label: const Text('Nova rezervacija'),
+        ),
         FilledButton.tonalIcon(
           onPressed: () => Navigator.push(
             context,
@@ -910,6 +962,195 @@ class _RentalUnitDialogState extends State<RentalUnitDialog> {
         },
         child: const Text('Dodaj'),
       ),
+    ],
+  );
+}
+
+class RentalReservationDialog extends StatefulWidget {
+  const RentalReservationDialog({
+    super.key,
+    required this.shops,
+    required this.variants,
+  });
+  final List<Map<String, dynamic>> shops;
+  final List<Map<String, dynamic>> variants;
+
+  @override
+  State<RentalReservationDialog> createState() =>
+      _RentalReservationDialogState();
+}
+
+class _RentalReservationDialogState extends State<RentalReservationDialog> {
+  final _form = GlobalKey<FormState>();
+  final _email = TextEditingController();
+  final _quantity = TextEditingController(text: '1');
+  late int? _shopId;
+  late int? _variantId;
+  late DateTime _startDate;
+  late DateTime _endDate;
+
+  @override
+  void initState() {
+    super.initState();
+    _shopId = widget.shops.first['id'] as int?;
+    _variantId = widget.variants.first['id'] as int?;
+    _startDate = DateUtils.dateOnly(DateTime.now());
+    _endDate = _startDate;
+  }
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _quantity.dispose();
+    super.dispose();
+  }
+
+  String _date(DateTime value) => value.toIso8601String().substring(0, 10);
+
+  Future<void> _chooseDate({required bool start}) async {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: start ? _startDate : _endDate,
+      firstDate: start ? today : _startDate,
+      lastDate: start
+          ? today.add(const Duration(days: 365))
+          : _startDate.add(const Duration(days: 30)),
+    );
+    if (selected == null || !mounted) return;
+    setState(() {
+      if (start) {
+        _startDate = selected;
+        if (_endDate.isBefore(_startDate)) _endDate = _startDate;
+      } else {
+        _endDate = selected;
+      }
+    });
+  }
+
+  void _save() {
+    if (!_form.currentState!.validate()) return;
+    Navigator.pop(context, {
+      'customerEmail': _email.text.trim(),
+      'variantId': _variantId,
+      'shopId': _shopId,
+      'startDate': _date(_startDate),
+      'endDate': _date(_endDate),
+      'quantity': int.parse(_quantity.text.trim()),
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Nova rezervacija najma'),
+    content: SizedBox(
+      width: 560,
+      child: SingleChildScrollView(
+        child: Form(
+          key: _form,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: _email,
+                decoration: const InputDecoration(
+                  labelText: 'Email kupca',
+                  helperText: 'Kupac mora imati aktivan SkiHub racun.',
+                ),
+                keyboardType: TextInputType.emailAddress,
+                validator: (value) {
+                  final email = value?.trim() ?? '';
+                  return RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)
+                      ? null
+                      : 'Unesite ispravnu email adresu kupca.';
+                },
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<int>(
+                initialValue: _shopId,
+                decoration: const InputDecoration(labelText: 'Poslovnica'),
+                items: widget.shops
+                    .map(
+                      (shop) => DropdownMenuItem<int>(
+                        value: shop['id'] as int,
+                        child: Text('${shop['resort']} | ${shop['name']}'),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (value) => setState(() => _shopId = value),
+                validator: (value) =>
+                    value == null ? 'Odaberite poslovnicu.' : null,
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<int>(
+                initialValue: _variantId,
+                decoration: const InputDecoration(
+                  labelText: 'Oprema i varijanta',
+                ),
+                items: widget.variants
+                    .map(
+                      (variant) => DropdownMenuItem<int>(
+                        value: variant['id'] as int,
+                        child: Text(
+                          '${variant['product']} | ${variant['size']} | ${variant['sku']} | ${variant['dailyRate']} EUR/dan',
+                        ),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (value) => setState(() => _variantId = value),
+                validator: (value) =>
+                    value == null ? 'Odaberite opremu.' : null,
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _chooseDate(start: true),
+                      icon: const Icon(Icons.calendar_today),
+                      label: Text('Od: ${_date(_startDate)}'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _chooseDate(start: false),
+                      icon: const Icon(Icons.event),
+                      label: Text('Do: ${_date(_endDate)}'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _quantity,
+                decoration: const InputDecoration(labelText: 'Kolicina'),
+                keyboardType: TextInputType.number,
+                validator: (value) {
+                  final quantity = int.tryParse(value?.trim() ?? '');
+                  return quantity == null || quantity < 1 || quantity > 10
+                      ? 'Kolicina mora biti izmedu 1 i 10.'
+                      : null;
+                },
+              ),
+              const SizedBox(height: 8),
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Raspolozivost ce se ponovo provjeriti pri potvrdi rezervacije.',
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Odustani'),
+      ),
+      FilledButton(onPressed: _save, child: const Text('Rezervisi')),
     ],
   );
 }

@@ -80,6 +80,19 @@ public sealed class RentalsController(RentalService rentals, RentalInventoryServ
         return error is not null ? BadRequest(new { message = error }) : CreatedAtAction(nameof(Get), new { id = reservation!.Id }, reservation);
     }
 
+    [HttpPost("reservations/admin")]
+    [Authorize(Roles = RoleNames.Admin + "," + RoleNames.RentalEmployee)]
+    public async Task<IActionResult> CreateForCustomer(CreateAdminRentalReservationRequest request)
+    {
+        if (request.VariantId <= 0 || request.ShopId <= 0)
+            return BadRequest(new { message = "Odaberite opremu i poslovnicu." });
+        var createRequest = new CreateRentalRequest(request.VariantId, request.ShopId,
+            request.StartDate, request.EndDate, request.Quantity);
+        var (reservation, error) = await rentals.CreateForCustomerAsync(request.CustomerEmail, createRequest);
+        return error is not null ? BadRequest(new { message = error }) :
+            CreatedAtAction(nameof(Get), new { id = reservation!.Id }, reservation);
+    }
+
     [HttpGet("reservations")]
     public async Task<IActionResult> List([FromQuery, Range(1, int.MaxValue)] int page = 1,
         [FromQuery, Range(1, 100)] int pageSize = 20)
@@ -110,6 +123,19 @@ public sealed class RentalsController(RentalService rentals, RentalInventoryServ
         var (found, error) = await rentals.SetStatusAsync(id, request.Status, actorUserId, returnRequest);
         return !found ? NotFound() : error is not null ? Conflict(new { message = error }) : NoContent();
     }
+}
+
+public sealed class CreateAdminRentalReservationRequest
+{
+    [System.ComponentModel.DataAnnotations.Required]
+    [System.ComponentModel.DataAnnotations.EmailAddress]
+    [System.ComponentModel.DataAnnotations.MaxLength(256)]
+    public string CustomerEmail { get; set; } = "";
+    public int VariantId { get; set; }
+    public int ShopId { get; set; }
+    public DateOnly StartDate { get; set; }
+    public DateOnly EndDate { get; set; }
+    public int Quantity { get; set; }
 }
 
 public sealed class ChangeRentalStatusRequest

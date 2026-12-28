@@ -12,6 +12,17 @@ public sealed record CreateRentalRequest(int VariantId, int ShopId, DateOnly Sta
 
 public sealed class RentalService(SkiHubDbContext db)
 {
+    public async Task<(RentalReservationResponse? Reservation, string? Error)> CreateForCustomerAsync(
+        string customerEmail, CreateRentalRequest request)
+    {
+        var normalizedEmail = customerEmail.Trim().ToUpperInvariant();
+        var userId = await db.Users.Where(x => x.NormalizedEmail == normalizedEmail && x.IsActive &&
+                x.Role.Name == RoleNames.Customer)
+            .Select(x => (int?)x.Id).SingleOrDefaultAsync();
+        if (userId is null) return (null, "Aktivan kupac s tom email adresom nije pronađen.");
+        return await CreateAsync(userId.Value, request);
+    }
+
     public async Task<IReadOnlyList<RentalEquipmentResponse>> AvailableAsync(DateOnly start, DateOnly end, int? shopId)
     {
         if (end < start || end < DateOnly.FromDateTime(DateTime.UtcNow)) return [];
