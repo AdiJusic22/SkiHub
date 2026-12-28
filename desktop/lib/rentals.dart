@@ -303,6 +303,87 @@ class _RentalInventoryPageState extends State<RentalInventoryPage> {
     }
   }
 
+  String _dateQuery(DateTime date) => date.toIso8601String().substring(0, 10);
+
+  Future<void> _checkAvailability() async {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final startDate = await showDatePicker(
+      context: context,
+      initialDate: today,
+      firstDate: today,
+      lastDate: today.add(const Duration(days: 365)),
+      helpText: 'Odaberite pocetni datum najma',
+    );
+    if (startDate == null || !mounted) return;
+    final endDate = await showDatePicker(
+      context: context,
+      initialDate: startDate,
+      firstDate: startDate,
+      lastDate: startDate.add(const Duration(days: 30)),
+      helpText: 'Odaberite zavrsni datum najma',
+    );
+    if (endDate == null || !mounted) return;
+
+    try {
+      final data = await widget.api._request(
+        'GET',
+        Uri(
+          path: '/api/rentals/availability',
+          queryParameters: {
+            'startDate': _dateQuery(startDate),
+            'endDate': _dateQuery(endDate),
+            if (_shopId != null) 'shopId': '$_shopId',
+          },
+        ).toString(),
+      );
+      if (!mounted) return;
+      final items = (data['items'] as List).cast<Map<String, dynamic>>();
+      await showDialog<void>(
+        context: context,
+        builder: (_) => AlertDialog(
+          title: Text(
+            'Raspolozivost ${_dateQuery(startDate)} - ${_dateQuery(endDate)}',
+          ),
+          content: SizedBox(
+            width: 620,
+            height: 420,
+            child: items.isEmpty
+                ? const Center(
+                    child: Text(
+                      'Nema raspolozive opreme za ovaj period i poslovnicu.',
+                    ),
+                  )
+                : ListView.separated(
+                    itemCount: items.length,
+                    separatorBuilder: (_, _) => const Divider(height: 1),
+                    itemBuilder: (_, index) {
+                      final item = items[index];
+                      return ListTile(
+                        title: Text('${item['product']} - ${item['size']}'),
+                        subtitle: Text(
+                          '${item['sku']} | ${item['shop']} | ${item['dailyRate']} EUR/dan',
+                        ),
+                        trailing: Text('${item['availableUnits']} kom.'),
+                      );
+                    },
+                  ),
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Zatvori'),
+            ),
+          ],
+        ),
+      );
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    }
+  }
+
   String _equipmentStatus(int status) => switch (status) {
     1 => 'Dostupno',
     2 => 'Servis',
@@ -486,6 +567,12 @@ class _RentalInventoryPageState extends State<RentalInventoryPage> {
                   style: Theme.of(context).textTheme.headlineSmall,
                 ),
               ),
+              OutlinedButton.icon(
+                onPressed: _loading ? null : _checkAvailability,
+                icon: const Icon(Icons.event_available_outlined),
+                label: const Text('Provjeri raspolozivost'),
+              ),
+              const SizedBox(width: 12),
               OutlinedButton.icon(
                 onPressed: _loading ? null : _addShop,
                 icon: const Icon(Icons.store_mall_directory_outlined),

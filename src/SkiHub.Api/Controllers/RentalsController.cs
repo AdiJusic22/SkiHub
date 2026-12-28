@@ -68,7 +68,7 @@ public sealed class RentalsController(RentalService rentals, RentalInventoryServ
         [FromQuery, Range(1, int.MaxValue)] int? shopId = null)
     {
         if (endDate < startDate) return BadRequest(new { message = "Datum završetka mora biti isti ili nakon početnog datuma." });
-        return Ok(await rentals.AvailableAsync(startDate, endDate, shopId));
+        return Ok(new { items = await rentals.AvailableAsync(startDate, endDate, shopId) });
     }
 
     [HttpPost("reservations")]
