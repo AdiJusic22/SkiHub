@@ -50,12 +50,13 @@ class _VariantsDialogState extends State<VariantsDialog> {
         _total = result['totalCount'] as int;
       });
     } on ApiException catch (e) {
-      if (mounted)
+      if (mounted) {
         setState(
           () => _error = e.statusCode == 401
               ? 'Sesija je istekla. Zatvorite prozor i prijavite se ponovo.'
               : e.message,
         );
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }

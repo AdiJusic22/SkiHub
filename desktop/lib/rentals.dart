@@ -249,6 +249,7 @@ class RentalInventoryPage extends StatefulWidget {
 
 class _RentalInventoryPageState extends State<RentalInventoryPage> {
   List<Map<String, dynamic>> _shops = [], _units = [];
+  final _searchController = TextEditingController();
   int? _shopId;
   int _page = 1, _total = 0;
   bool _loading = true;
@@ -258,6 +259,12 @@ class _RentalInventoryPageState extends State<RentalInventoryPage> {
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -277,6 +284,8 @@ class _RentalInventoryPageState extends State<RentalInventoryPage> {
               'page': '$_page',
               'pageSize': '20',
               if (_shopId != null) 'shopId': '$_shopId',
+              if (_searchController.text.trim().isNotEmpty)
+                'search': _searchController.text.trim(),
             },
           ).toString(),
         ),
@@ -366,6 +375,7 @@ class _RentalInventoryPageState extends State<RentalInventoryPage> {
         },
       );
       _shopId = int.parse(values[1]);
+      _searchController.clear();
       _page = 1;
       await _load();
     } on ApiException catch (e) {
@@ -526,6 +536,34 @@ class _RentalInventoryPageState extends State<RentalInventoryPage> {
               const SizedBox(width: 16),
               Text('Poslovnica: ${_shops.length}'),
             ],
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: 520,
+            child: TextField(
+              controller: _searchController,
+              decoration: InputDecoration(
+                labelText: 'Traži po inventarskom kodu, SKU-u ili proizvodu',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: IconButton(
+                  tooltip: 'Očisti pretragu',
+                  onPressed: _searchController.text.isEmpty
+                      ? null
+                      : () {
+                          _searchController.clear();
+                          setState(() => _page = 1);
+                          _load();
+                        },
+                  icon: const Icon(Icons.clear),
+                ),
+              ),
+              textInputAction: TextInputAction.search,
+              onChanged: (_) => setState(() {}),
+              onSubmitted: (_) {
+                setState(() => _page = 1);
+                _load();
+              },
+            ),
           ),
           const SizedBox(height: 16),
           if (_error != null)
