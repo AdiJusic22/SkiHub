@@ -144,7 +144,7 @@ class _RentalsPageState extends State<RentalsPage> {
     if (value == 3) {
       final result = await showDialog<Map<String, dynamic>>(
         context: context,
-        builder: (_) => const RentalReturnDialog(),
+        builder: (_) => RentalReturnDialog(reservation: reservation),
       );
       if (result == null) return;
       body = {...body, ...result};
@@ -1159,7 +1159,8 @@ class _RentalReservationDialogState extends State<RentalReservationDialog> {
 }
 
 class RentalReturnDialog extends StatefulWidget {
-  const RentalReturnDialog({super.key});
+  const RentalReturnDialog({super.key, required this.reservation});
+  final Map<String, dynamic> reservation;
   @override
   State<RentalReturnDialog> createState() => _RentalReturnDialogState();
 }
@@ -1186,65 +1187,85 @@ class _RentalReturnDialogState extends State<RentalReturnDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Evidencija povrata'),
-    content: SizedBox(
-      width: 420,
-      child: Form(
-        key: _form,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            DropdownButtonFormField<int>(
-              initialValue: _condition,
-              decoration: const InputDecoration(
-                labelText: 'Stanje vra\\u0107ene opreme',
-              ),
-              items: const [
-                DropdownMenuItem(value: 1, child: Text('Ispravno')),
-                DropdownMenuItem(
-                  value: 2,
-                  child: Text('Potrebno servisiranje'),
+  Widget build(BuildContext context) {
+    final codes = (widget.reservation['inventoryCodes'] as List? ?? [])
+        .cast<String>();
+    return AlertDialog(
+      title: const Text('Evidencija povrata'),
+      content: SizedBox(
+        width: 460,
+        child: Form(
+          key: _form,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Kupac: ${widget.reservation['customer']} | ${widget.reservation['product']} | ${widget.reservation['quantity']} kom.',
                 ),
-                DropdownMenuItem(value: 3, child: Text('O\\u0161te\\u0107eno')),
-              ],
-              onChanged: (value) => setState(() => _condition = value ?? 1),
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _notes,
-              maxLength: 500,
-              decoration: const InputDecoration(
-                labelText: 'Napomena o povratu',
               ),
-            ),
-            TextFormField(
-              controller: _lateFee,
-              decoration: const InputDecoration(
-                labelText: 'Naknada za kasnjenje (EUR)',
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  codes.isEmpty
+                      ? 'Nema povezanih inventarskih kodova za pregled.'
+                      : 'Inventarski kodovi: ${codes.join(', ')}',
+                ),
               ),
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
+              const SizedBox(height: 12),
+              DropdownButtonFormField<int>(
+                initialValue: _condition,
+                decoration: const InputDecoration(
+                  labelText: 'Stanje vracene opreme',
+                ),
+                items: const [
+                  DropdownMenuItem(value: 1, child: Text('Ispravno')),
+                  DropdownMenuItem(
+                    value: 2,
+                    child: Text('Potrebno servisiranje'),
+                  ),
+                  DropdownMenuItem(value: 3, child: Text('Osteceno')),
+                ],
+                onChanged: (value) => setState(() => _condition = value ?? 1),
               ),
-              validator: (value) =>
-                  value == null ||
-                      !RegExp(r'^\d{1,16}([.,]\d{1,2})?$')
-                          .hasMatch(value.trim())
-                  ? 'Unesite iznos sa najvise dvije decimale.'
-                  : null,
-            ),
-          ],
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _notes,
+                maxLength: 500,
+                decoration: const InputDecoration(
+                  labelText: 'Napomena o povratu',
+                ),
+              ),
+              TextFormField(
+                controller: _lateFee,
+                decoration: const InputDecoration(
+                  labelText: 'Naknada za kasnjenje (EUR)',
+                ),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                validator: (value) =>
+                    value == null ||
+                        !RegExp(r'^\d{1,16}([.,]\d{1,2})?$')
+                            .hasMatch(value.trim())
+                    ? 'Unesite iznos sa najvise dvije decimale.'
+                    : null,
+              ),
+            ],
+          ),
         ),
       ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Odustani'),
-      ),
-      FilledButton(onPressed: _save, child: const Text('Evidentiraj povrat')),
-    ],
-  );
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Odustani'),
+        ),
+        FilledButton(onPressed: _save, child: const Text('Evidentiraj povrat')),
+      ],
+    );
+  }
 }
 
 class EquipmentStatusDialog extends StatefulWidget {

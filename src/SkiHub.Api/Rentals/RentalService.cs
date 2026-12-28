@@ -116,7 +116,7 @@ public sealed class RentalService(SkiHubDbContext db)
             if (returnRequest.Notes.Length > 500) return (true, "Napomena pri povratu moze imati najvise 500 znakova.");
         }
 
-        if (status == RentalStatus.Issued || (status == RentalStatus.Returned && row.Units.Count == 0))
+        if (status == RentalStatus.Issued)
         {
             var otherUnallocated = await db.RentalReservations.Where(x => x.Id != row.Id &&
                     x.ProductVariantId == row.ProductVariantId && x.ShopId == row.ShopId &&
