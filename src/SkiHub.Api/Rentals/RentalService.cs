@@ -167,13 +167,21 @@ public sealed class RentalService(SkiHubDbContext db)
                     RentalReturnCondition.Damaged => EquipmentStatus.Damaged,
                     _ => previous
                 };
-                unit.StatusNote = string.IsNullOrWhiteSpace(returnRequest.Notes)
-                    ? (returnRequest.Condition == RentalReturnCondition.Good ? null : "Oznaceno pri povratu rezervacije #" + row.Id)
-                    : returnRequest.Notes.Trim();
+                var condition = returnRequest.Condition switch
+                {
+                    RentalReturnCondition.Good => "ispravno",
+                    RentalReturnCondition.NeedsService => "za servis",
+                    RentalReturnCondition.Damaged => "osteceno",
+                    _ => "nepoznato"
+                };
+                var returnNote = $"Povrat rezervacije #{row.Id}; stanje: {condition}";
+                if (!string.IsNullOrWhiteSpace(returnRequest.Notes))
+                    returnNote += $"; napomena: {returnRequest.Notes.Trim()}";
+                unit.StatusNote = returnNote.Length <= 500 ? returnNote : returnNote[..500];
                 unit.StatusChangedAtUtc = DateTime.UtcNow;
                 unit.StatusChangedByUserId = actorUserId;
                 db.EquipmentStatusHistory.Add(new EquipmentStatusHistory { EquipmentUnitId = unit.Id, EquipmentUnit = unit,
-                    PreviousStatus = previous, Status = unit.Status, Note = unit.StatusNote ?? "Oprema vracena u dostupno stanje",
+                    PreviousStatus = previous, Status = unit.Status, Note = unit.StatusNote,
                     ChangedAtUtc = DateTime.UtcNow, ChangedByUserId = actorUserId });
             }
             row.ReturnedAtUtc = DateTime.UtcNow;
