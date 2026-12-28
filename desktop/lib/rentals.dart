@@ -120,6 +120,12 @@ class _RentalsPageState extends State<RentalsPage> {
       lines.add(
         'Izdato: ${r['issuedAtUtc']} | ${r['issuedBy'] ?? 'zaposlenik'}',
       );
+    final codes = (r['inventoryCodes'] as List? ?? []).cast<String>();
+    if (codes.isNotEmpty) {
+      lines.add('Inventarski kodovi: ${codes.join(', ')}');
+    } else if (status == 2) {
+      lines.add('Inventarski kodovi nisu vezani za ovu rezervaciju.');
+    }
     if (r['returnedAtUtc'] != null) {
       lines.add(
         'Povrat: ${r['returnedAtUtc']} | ${r['returnedBy'] ?? 'zaposlenik'}',
@@ -127,9 +133,6 @@ class _RentalsPageState extends State<RentalsPage> {
       lines.add(
         'Stanje: ${_returnConditionName(r['returnCondition'] as int?)} | naknada ${r['lateFee']} EUR',
       );
-      final codes = (r['inventoryCodes'] as List? ?? []).cast<String>();
-      if (codes.isNotEmpty)
-        lines.add('Inventarski kodovi: ${codes.join(', ')}');
       final notes = r['returnNotes'] as String?;
       if (notes != null && notes.isNotEmpty) lines.add('Napomena: $notes');
     }
