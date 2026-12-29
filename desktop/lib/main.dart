@@ -10,6 +10,7 @@ part 'variants.dart';
 part 'dashboard.dart';
 part 'orders.dart';
 part 'rentals.dart';
+part 'ski_passes.dart';
 
 const apiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',

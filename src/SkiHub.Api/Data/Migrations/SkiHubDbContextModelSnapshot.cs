@@ -601,6 +601,48 @@ namespace SkiHub.Api.Data.Migrations
                     b.ToTable("Shops");
                 });
 
+            modelBuilder.Entity("SkiHub.Api.Data.SkiPassType", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("DurationDays")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsChild")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<decimal>("Price")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("SkiResortId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SkiResortId", "Name")
+                        .IsUnique();
+
+                    b.ToTable("SkiPassTypes", t =>
+                        {
+                            t.HasCheckConstraint("CK_SkiPassType_DurationDays", "[DurationDays] >= 1 AND [DurationDays] <= 14");
+
+                            t.HasCheckConstraint("CK_SkiPassType_Price", "[Price] >= 0");
+                        });
+                });
+
             modelBuilder.Entity("SkiHub.Api.Data.SkiResort", b =>
                 {
                     b.Property<int>("Id")
@@ -929,6 +971,17 @@ namespace SkiHub.Api.Data.Migrations
                 });
 
             modelBuilder.Entity("SkiHub.Api.Data.Shop", b =>
+                {
+                    b.HasOne("SkiHub.Api.Data.SkiResort", "SkiResort")
+                        .WithMany()
+                        .HasForeignKey("SkiResortId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("SkiResort");
+                });
+
+            modelBuilder.Entity("SkiHub.Api.Data.SkiPassType", b =>
                 {
                     b.HasOne("SkiHub.Api.Data.SkiResort", "SkiResort")
                         .WithMany()

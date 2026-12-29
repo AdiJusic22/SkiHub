@@ -1,6 +1,6 @@
 # SkiHub
 
-SkiHub je aplikacija za prodaju i iznajmljivanje ski-opreme te rezervaciju ski-karata. Trenutno su implementirani JWT registracija i prijava, administrativni katalog proizvoda, fotografije i varijante sa zalihom, osnovni tok narudžbe te asinhrone obavijesti preko RabbitMQ workera. Rentanje, ski-karte, PayPal i mobilni klijent su naredni moduli.
+SkiHub je aplikacija za prodaju i iznajmljivanje ski-opreme te rezervaciju ski-karata. Implementirani su JWT registracija i prijava, administrativni katalog proizvoda, fotografije i varijante sa zalihom, osnovni tok narudžbe s RabbitMQ obavijestima te administracija opreme i rezervacija najma. SkiHub desktop sada podržava i administraciju vrsta ski-karata, trajanja i cijena po skijalištu.
 
 ## Pokretanje
 
@@ -10,7 +10,7 @@ Pokrenite `docker compose up --build -d`. Compose pokreće SQL Server, RabbitMQ,
 
 Ako Docker image ne treba ponovo graditi, stack se može pokrenuti naredbom `docker compose up -d` i zaustaviti sa `docker compose down`; `docker compose down -v` briše lokalne podatke i ne koristiti ga za uobičajeno gašenje.
 
-Desktop dashboard sadrži katalog i administraciju narudžbi. Narudžbe imaju dostavu ili lično preuzimanje, server provjerava i umanjuje zalihu u transakciji, a administrator upravlja statusima. Promjene se šalju na trajni RabbitMQ red; worker ih obrađuje i upisuje obavijest za kupca. Kupčeve obavijesti dostupne su kroz `GET /api/notifications` uz paginaciju, a čitanje kroz `PUT /api/notifications/{id}/read`. Mobilni interfejs, PayPal, fizičke jedinice i vremenska raspoloživost najma, ski-karte i PDF izvještaji još nisu implementirani.
+Desktop dashboard sadrži katalog, narudžbe, najam opreme i vrste ski-karata. Narudžbe podržavaju dostavu ili lično preuzimanje; server provjerava i umanjuje zalihu u transakciji, a RabbitMQ worker upisuje obavijest za kupca. Kupčeve obavijesti dostupne su kroz `GET /api/notifications` uz paginaciju, a čitanje kroz `PUT /api/notifications/{id}/read`. Rezervacije ski-karata s kapacitetom i QR validacijom, PayPal, mobilni klijent i PDF izvještaji su naredni moduli.
 
 ## Desktop prijava
 

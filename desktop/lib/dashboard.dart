@@ -102,11 +102,24 @@ class DashboardPage extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const _DashboardCard(
+                  _DashboardCard(
                     icon: Icons.confirmation_number_outlined,
                     title: 'Ski-karte',
-                    description: 'Vrste karata, skijališta i kapaciteti.',
-                    status: 'U pripremi',
+                    description:
+                        'Vrste karata, cijene i trajanje po skijalištu.',
+                    onOpen: () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => SkiPassesPage(
+                          api: api,
+                          name: name,
+                          onLogout: () {
+                            Navigator.pop(context);
+                            onLogout?.call();
+                          },
+                        ),
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -123,13 +136,11 @@ class _DashboardCard extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.description,
-    this.status,
-    this.onOpen,
+    required this.onOpen,
   });
   final IconData icon;
   final String title, description;
-  final String? status;
-  final VoidCallback? onOpen;
+  final VoidCallback onOpen;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -147,10 +158,7 @@ class _DashboardCard extends StatelessWidget {
             Text(title, style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 6),
             Expanded(child: Text(description)),
-            if (onOpen != null)
-              FilledButton.tonal(onPressed: onOpen, child: const Text('Otvori'))
-            else
-              Text(status ?? '', style: Theme.of(context).textTheme.labelLarge),
+            FilledButton.tonal(onPressed: onOpen, child: const Text('Otvori')),
           ],
         ),
       ),
