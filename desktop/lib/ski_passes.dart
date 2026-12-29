@@ -279,17 +279,55 @@ class _SkiPassReservationsPageState extends State<SkiPassReservationsPage> {
         builder: (_) => SkiPassReservationDialog(api: widget.api, types: types),
       );
       if (values == null || !mounted) return;
-      await widget.api._request(
+      final created = await widget.api._request(
         'POST',
         '/api/ski-passes/reservations/admin',
         body: values,
       );
+      final qrCodes = (created['qrCodes'] as List? ?? const []).cast<String>();
       _page = 1;
       await _load();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Rezervacija ski-karte je kreirana.')),
-        );
+        if (qrCodes.isNotEmpty) {
+          await showDialog<void>(
+            context: context,
+            builder: (_) => AlertDialog(
+              title: const Text('Rezervacija je kreirana'),
+              content: SizedBox(
+                width: 640,
+                height: 440,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${qrCodes.length} zasebnih potvrda je izdato. Sačuvajte kodove; API ih ponovo ne prikazuje.',
+                    ),
+                    const SizedBox(height: 12),
+                    Expanded(
+                      child: ListView.separated(
+                        itemCount: qrCodes.length,
+                        separatorBuilder: (_, _) => const Divider(height: 16),
+                        itemBuilder: (_, index) => SelectableText(
+                          '${index + 1}. ${qrCodes[index]}',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                FilledButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Zatvori'),
+                ),
+              ],
+            ),
+          );
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Rezervacija ski-karte je kreirana.')),
+          );
+        }
       }
     } on ApiException catch (e) {
       if (mounted) {

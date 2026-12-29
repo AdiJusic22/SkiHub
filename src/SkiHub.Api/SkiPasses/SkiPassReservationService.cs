@@ -1,4 +1,6 @@
 using System.Data;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.EntityFrameworkCore;
 using SkiHub.Api.Data;
 
@@ -8,7 +10,8 @@ public sealed record CreateSkiPassReservationRequest(int TypeId, DateOnly StartD
 public sealed record CreateAdminSkiPassReservationRequest(string CustomerEmail, int TypeId, DateOnly StartDate, int Quantity);
 public sealed record SkiPassAvailabilityDay(DateOnly Date, int Capacity, int Reserved, int Available);
 public sealed record SkiPassReservationResponse(int Id, int UserId, string Customer, int TypeId, string Type, string Resort,
-    DateOnly StartDate, DateOnly EndDate, int Quantity, decimal UnitPrice, decimal Total, SkiPassReservationStatus Status, DateTime CreatedAtUtc);
+    DateOnly StartDate, DateOnly EndDate, int Quantity, decimal UnitPrice, decimal Total, SkiPassReservationStatus Status, DateTime CreatedAtUtc,
+    IReadOnlyList<string>? QrCodes = null);
 
 public sealed class SkiPassReservationService(SkiHubDbContext db)
 {
@@ -69,9 +72,24 @@ public sealed class SkiPassReservationService(SkiHubDbContext db)
                 CreatedAtUtc = DateTime.UtcNow
             };
             db.SkiPassReservations.Add(reservation);
+            var qrCodes = new List<string>(request.Quantity);
+            for (var number = 1; number <= request.Quantity; number++)
+            {
+                var qrCode = $"SKIHUB1:{Convert.ToHexString(RandomNumberGenerator.GetBytes(32))}";
+                var tokenHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(qrCode)));
+                qrCodes.Add(qrCode);
+                db.SkiPassTickets.Add(new SkiPassTicket
+                {
+                    Reservation = reservation,
+                    TicketNumber = number,
+                    TokenHash = tokenHash,
+                    Status = SkiPassTicketStatus.Active,
+                    IssuedAtUtc = DateTime.UtcNow
+                });
+            }
             await db.SaveChangesAsync();
             await transaction.CommitAsync();
-            return (Map(reservation, user, type), null);
+            return (Map(reservation, user, type, qrCodes), null);
         }
         catch (DbUpdateException)
         {
@@ -97,7 +115,7 @@ public sealed class SkiPassReservationService(SkiHubDbContext db)
             .OrderByDescending(x => x.CreatedAtUtc).Skip((page - 1) * pageSize).Take(pageSize)
             .Select(x => new SkiPassReservationResponse(x.Id, x.UserId, x.User.Email, x.SkiPassTypeId,
                 x.SkiPassType.Name, x.SkiPassType.SkiResort.Name, x.StartDate, x.EndDate, x.Quantity,
-                x.UnitPrice, x.UnitPrice * x.Quantity, x.Status, x.CreatedAtUtc)).ToArrayAsync();
+                x.UnitPrice, x.UnitPrice * x.Quantity, x.Status, x.CreatedAtUtc, null)).ToArrayAsync();
         return (items, total);
     }
 
@@ -108,7 +126,7 @@ public sealed class SkiPassReservationService(SkiHubDbContext db)
         return await query.Include(x => x.User).Include(x => x.SkiPassType).ThenInclude(x => x.SkiResort)
             .Select(x => new SkiPassReservationResponse(x.Id, x.UserId, x.User.Email, x.SkiPassTypeId,
                 x.SkiPassType.Name, x.SkiPassType.SkiResort.Name, x.StartDate, x.EndDate, x.Quantity,
-                x.UnitPrice, x.UnitPrice * x.Quantity, x.Status, x.CreatedAtUtc)).SingleOrDefaultAsync();
+                x.UnitPrice, x.UnitPrice * x.Quantity, x.Status, x.CreatedAtUtc, null)).SingleOrDefaultAsync();
     }
 
     public async Task<(bool Found, string? Error)> CancelAsync(int id, int? ownerId)
@@ -121,14 +139,17 @@ public sealed class SkiPassReservationService(SkiHubDbContext db)
         var rows = await db.ResortDailyCapacities.Where(x => x.SkiResortId == reservation.SkiPassType.SkiResortId &&
             x.Date >= reservation.StartDate && x.Date <= reservation.EndDate).ToArrayAsync();
         foreach (var row in rows) row.Reserved = Math.Max(0, row.Reserved - reservation.Quantity);
+        var tickets = await db.SkiPassTickets.Where(x => x.ReservationId == reservation.Id && x.Status == SkiPassTicketStatus.Active).ToArrayAsync();
+        foreach (var ticket in tickets) ticket.Status = SkiPassTicketStatus.Revoked;
         reservation.Status = SkiPassReservationStatus.Cancelled;
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
         return (true, null);
     }
 
-    private static SkiPassReservationResponse Map(SkiPassReservation reservation, AppUser user, SkiPassType type) =>
+    private static SkiPassReservationResponse Map(SkiPassReservation reservation, AppUser user, SkiPassType type,
+        IReadOnlyList<string>? qrCodes = null) =>
         new(reservation.Id, user.Id, user.Email, type.Id, type.Name, type.SkiResort.Name, reservation.StartDate,
             reservation.EndDate, reservation.Quantity, reservation.UnitPrice, reservation.UnitPrice * reservation.Quantity,
-            reservation.Status, reservation.CreatedAtUtc);
+            reservation.Status, reservation.CreatedAtUtc, qrCodes);
 }

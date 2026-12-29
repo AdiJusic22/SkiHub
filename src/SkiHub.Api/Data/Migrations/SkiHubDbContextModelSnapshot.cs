@@ -650,6 +650,53 @@ namespace SkiHub.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("SkiHub.Api.Data.SkiPassTicket", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("IssuedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("RedeemedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("RedeemedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ReservationId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TicketNumber")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RedeemedByUserId");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("ReservationId", "TicketNumber")
+                        .IsUnique();
+
+                    b.ToTable("SkiPassTickets", t =>
+                        {
+                            t.HasCheckConstraint("CK_SkiPassTicket_Number", "[TicketNumber] > 0");
+                        });
+                });
+
             modelBuilder.Entity("SkiHub.Api.Data.SkiPassType", b =>
                 {
                     b.Property<int>("Id")
@@ -1047,6 +1094,24 @@ namespace SkiHub.Api.Data.Migrations
                     b.Navigation("SkiPassType");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("SkiHub.Api.Data.SkiPassTicket", b =>
+                {
+                    b.HasOne("SkiHub.Api.Data.AppUser", "RedeemedByUser")
+                        .WithMany()
+                        .HasForeignKey("RedeemedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SkiHub.Api.Data.SkiPassReservation", "Reservation")
+                        .WithMany()
+                        .HasForeignKey("ReservationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("RedeemedByUser");
+
+                    b.Navigation("Reservation");
                 });
 
             modelBuilder.Entity("SkiHub.Api.Data.SkiPassType", b =>

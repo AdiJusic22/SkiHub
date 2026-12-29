@@ -10,7 +10,7 @@ Pokrenite `docker compose up --build -d`. Compose pokreće SQL Server, RabbitMQ,
 
 Ako Docker image ne treba ponovo graditi, stack se može pokrenuti naredbom `docker compose up -d` i zaustaviti sa `docker compose down`; `docker compose down -v` briše lokalne podatke i ne koristiti ga za uobičajeno gašenje.
 
-Desktop dashboard sadrzi katalog, narudzbe, najam opreme, vrste ski-karata i administraciju rezervacija ski-karata. Narudzbe podrzavaju dostavu ili licno preuzimanje; server provjerava i umanjuje zalihu u transakciji, a RabbitMQ worker upisuje obavijest za kupca. Rezervacije ski-karata zauzimaju dnevni kapacitet od 250 po skijalistu, provjeravaju raspolozivost kroz cijelo trajanje karte i oslobadjaju kapacitet pri otkazivanju. Kupceve obavijesti dostupne su kroz `GET /api/notifications` uz paginaciju, a citanje kroz `PUT /api/notifications/{id}/read`. QR potvrda i validacija, PayPal, mobilni klijent i PDF izvjestaji su naredni moduli.
+Desktop dashboard sadrzi katalog, narudzbe, najam opreme, vrste ski-karata i administraciju rezervacija ski-karata. Narudzbe podrzavaju dostavu ili licno preuzimanje; server provjerava i umanjuje zalihu u transakciji, a RabbitMQ worker upisuje obavijest za kupca. Rezervacije ski-karata zauzimaju dnevni kapacitet od 250 po skijalistu, provjeravaju raspolozivost kroz cijelo trajanje karte i oslobadjaju kapacitet pri otkazivanju. Svaka karta pri rezervaciji dobija zaseban QR token; baza cuva samo njegov SHA-256 sazetak. Kupceve obavijesti dostupne su kroz `GET /api/notifications` uz paginaciju, a citanje kroz `PUT /api/notifications/{id}/read`. Provjera i jednokratno koristenje QR karte, PayPal, mobilni klijent i PDF izvjestaji su naredni moduli.
 
 ## Desktop prijava
 
