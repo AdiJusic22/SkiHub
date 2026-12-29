@@ -34,6 +34,7 @@ builder.Services.AddScoped<NotificationService>();
 builder.Services.AddScoped<RentalService>();
 builder.Services.AddScoped<RentalInventoryService>();
 builder.Services.AddScoped<SkiPassService>();
+builder.Services.AddScoped<SkiPassReservationService>();
 builder.Services.AddControllers();
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
 {

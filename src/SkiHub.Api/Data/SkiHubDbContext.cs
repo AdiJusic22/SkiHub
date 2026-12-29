@@ -13,6 +13,7 @@ public class SkiHubDbContext(DbContextOptions<SkiHubDbContext> options) : DbCont
     public DbSet<SkiResort> SkiResorts => Set<SkiResort>();
     public DbSet<Shop> Shops => Set<Shop>();
     public DbSet<SkiPassType> SkiPassTypes => Set<SkiPassType>();
+    public DbSet<SkiPassReservation> SkiPassReservations => Set<SkiPassReservation>();
     public DbSet<Product> Products => Set<Product>();
     public DbSet<ProductPhoto> ProductPhotos => Set<ProductPhoto>();
     public DbSet<ProductVariant> ProductVariants => Set<ProductVariant>();
@@ -67,6 +68,16 @@ public class SkiHubDbContext(DbContextOptions<SkiHubDbContext> options) : DbCont
         {
             t.HasCheckConstraint("CK_SkiPassType_DurationDays", "[DurationDays] >= 1 AND [DurationDays] <= 14");
             t.HasCheckConstraint("CK_SkiPassType_Price", "[Price] >= 0");
+        });
+        model.Entity<SkiPassReservation>().Property(x => x.UnitPrice).HasPrecision(18, 2);
+        model.Entity<SkiPassReservation>().HasIndex(x => new { x.SkiPassTypeId, x.StartDate, x.Status });
+        model.Entity<SkiPassReservation>().HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        model.Entity<SkiPassReservation>().HasOne(x => x.SkiPassType).WithMany().HasForeignKey(x => x.SkiPassTypeId).OnDelete(DeleteBehavior.Restrict);
+        model.Entity<SkiPassReservation>().ToTable(t =>
+        {
+            t.HasCheckConstraint("CK_SkiPassReservation_Dates", "[EndDate] >= [StartDate]");
+            t.HasCheckConstraint("CK_SkiPassReservation_Quantity", "[Quantity] > 0");
+            t.HasCheckConstraint("CK_SkiPassReservation_UnitPrice", "[UnitPrice] >= 0");
         });
         model.Entity<Product>().Property(x => x.Name).HasMaxLength(200).IsRequired();
         model.Entity<Product>().Property(x => x.SpecificationsJson).HasColumnType("nvarchar(max)").IsRequired();

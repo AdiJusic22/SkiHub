@@ -601,6 +601,55 @@ namespace SkiHub.Api.Data.Migrations
                     b.ToTable("Shops");
                 });
 
+            modelBuilder.Entity("SkiHub.Api.Data.SkiPassReservation", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateOnly>("EndDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SkiPassTypeId")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("SkiPassTypeId", "StartDate", "Status");
+
+                    b.ToTable("SkiPassReservations", t =>
+                        {
+                            t.HasCheckConstraint("CK_SkiPassReservation_Dates", "[EndDate] >= [StartDate]");
+
+                            t.HasCheckConstraint("CK_SkiPassReservation_Quantity", "[Quantity] > 0");
+
+                            t.HasCheckConstraint("CK_SkiPassReservation_UnitPrice", "[UnitPrice] >= 0");
+                        });
+                });
+
             modelBuilder.Entity("SkiHub.Api.Data.SkiPassType", b =>
                 {
                     b.Property<int>("Id")
@@ -979,6 +1028,25 @@ namespace SkiHub.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("SkiResort");
+                });
+
+            modelBuilder.Entity("SkiHub.Api.Data.SkiPassReservation", b =>
+                {
+                    b.HasOne("SkiHub.Api.Data.SkiPassType", "SkiPassType")
+                        .WithMany()
+                        .HasForeignKey("SkiPassTypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SkiHub.Api.Data.AppUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("SkiPassType");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("SkiHub.Api.Data.SkiPassType", b =>
