@@ -15,6 +15,7 @@ public class SkiHubDbContext(DbContextOptions<SkiHubDbContext> options) : DbCont
     public DbSet<SkiPassType> SkiPassTypes => Set<SkiPassType>();
     public DbSet<SkiPassReservation> SkiPassReservations => Set<SkiPassReservation>();
     public DbSet<SkiPassTicket> SkiPassTickets => Set<SkiPassTicket>();
+    public DbSet<SkiPassTicketValidation> SkiPassTicketValidations => Set<SkiPassTicketValidation>();
     public DbSet<Product> Products => Set<Product>();
     public DbSet<ProductPhoto> ProductPhotos => Set<ProductPhoto>();
     public DbSet<ProductVariant> ProductVariants => Set<ProductVariant>();
@@ -86,6 +87,9 @@ public class SkiHubDbContext(DbContextOptions<SkiHubDbContext> options) : DbCont
         model.Entity<SkiPassTicket>().HasOne(x => x.Reservation).WithMany().HasForeignKey(x => x.ReservationId).OnDelete(DeleteBehavior.Cascade);
         model.Entity<SkiPassTicket>().HasOne(x => x.RedeemedByUser).WithMany().HasForeignKey(x => x.RedeemedByUserId).OnDelete(DeleteBehavior.Restrict);
         model.Entity<SkiPassTicket>().ToTable(t => t.HasCheckConstraint("CK_SkiPassTicket_Number", "[TicketNumber] > 0"));
+        model.Entity<SkiPassTicketValidation>().HasIndex(x => new { x.TicketId, x.ValidatedDate }).IsUnique();
+        model.Entity<SkiPassTicketValidation>().HasOne(x => x.Ticket).WithMany().HasForeignKey(x => x.TicketId).OnDelete(DeleteBehavior.Cascade);
+        model.Entity<SkiPassTicketValidation>().HasOne(x => x.ValidatedByUser).WithMany().HasForeignKey(x => x.ValidatedByUserId).OnDelete(DeleteBehavior.Restrict);
         model.Entity<Product>().Property(x => x.Name).HasMaxLength(200).IsRequired();
         model.Entity<Product>().Property(x => x.SpecificationsJson).HasColumnType("nvarchar(max)").IsRequired();
         model.Entity<Product>().HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);

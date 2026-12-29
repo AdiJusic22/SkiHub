@@ -697,6 +697,36 @@ namespace SkiHub.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("SkiHub.Api.Data.SkiPassTicketValidation", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("TicketId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("ValidatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("ValidatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly>("ValidatedDate")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ValidatedByUserId");
+
+                    b.HasIndex("TicketId", "ValidatedDate")
+                        .IsUnique();
+
+                    b.ToTable("SkiPassTicketValidations");
+                });
+
             modelBuilder.Entity("SkiHub.Api.Data.SkiPassType", b =>
                 {
                     b.Property<int>("Id")
@@ -1112,6 +1142,25 @@ namespace SkiHub.Api.Data.Migrations
                     b.Navigation("RedeemedByUser");
 
                     b.Navigation("Reservation");
+                });
+
+            modelBuilder.Entity("SkiHub.Api.Data.SkiPassTicketValidation", b =>
+                {
+                    b.HasOne("SkiHub.Api.Data.SkiPassTicket", "Ticket")
+                        .WithMany()
+                        .HasForeignKey("TicketId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SkiHub.Api.Data.AppUser", "ValidatedByUser")
+                        .WithMany()
+                        .HasForeignKey("ValidatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Ticket");
+
+                    b.Navigation("ValidatedByUser");
                 });
 
             modelBuilder.Entity("SkiHub.Api.Data.SkiPassType", b =>

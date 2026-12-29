@@ -12,9 +12,65 @@ public sealed record SkiPassAvailabilityDay(DateOnly Date, int Capacity, int Res
 public sealed record SkiPassReservationResponse(int Id, int UserId, string Customer, int TypeId, string Type, string Resort,
     DateOnly StartDate, DateOnly EndDate, int Quantity, decimal UnitPrice, decimal Total, SkiPassReservationStatus Status, DateTime CreatedAtUtc,
     IReadOnlyList<string>? QrCodes = null);
+public sealed record ValidateSkiPassQrRequest(string QrCode);
+public sealed record SkiPassTicketValidationResult(bool Accepted, string Message, int? ReservationId = null,
+    int? TicketNumber = null, string? Customer = null, string? Type = null, string? Resort = null,
+    DateOnly? ValidatedDate = null, DateTime? ValidatedAtUtc = null);
 
 public sealed class SkiPassReservationService(SkiHubDbContext db)
 {
+    public async Task<SkiPassTicketValidationResult> ValidateQrAsync(string qrCode, int operatorUserId)
+    {
+        if (string.IsNullOrWhiteSpace(qrCode) || qrCode.Length != 72 ||
+            !qrCode.StartsWith("SKIHUB1:", StringComparison.Ordinal) || qrCode.Skip(8).Any(character => !Uri.IsHexDigit(character)))
+            return new(false, "QR kod nije prepoznat.");
+
+        var tokenHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(qrCode)));
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        var ticket = await db.SkiPassTickets.Include(x => x.Reservation).ThenInclude(x => x.User)
+            .Include(x => x.Reservation).ThenInclude(x => x.SkiPassType).ThenInclude(x => x.SkiResort)
+            .SingleOrDefaultAsync(x => x.TokenHash == tokenHash);
+        if (ticket is null) return new(false, "QR kod nije prepoznat.");
+        if (ticket.Status != SkiPassTicketStatus.Active || ticket.Reservation.Status != SkiPassReservationStatus.Reserved)
+            return new(false, "Karta je povučena ili je rezervacija otkazana.", ticket.ReservationId, ticket.TicketNumber);
+
+        var resortTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Sarajevo");
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, resortTimeZone));
+        if (today < ticket.Reservation.StartDate || today > ticket.Reservation.EndDate)
+            return new(false, "Karta ne važi za današnji datum.", ticket.ReservationId, ticket.TicketNumber,
+                ticket.Reservation.User.Email, ticket.Reservation.SkiPassType.Name, ticket.Reservation.SkiPassType.SkiResort.Name, today);
+
+        var existing = await db.SkiPassTicketValidations.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.TicketId == ticket.Id && x.ValidatedDate == today);
+        if (existing is not null)
+            return new(false, "Karta je već provjerena danas.", ticket.ReservationId, ticket.TicketNumber,
+                ticket.Reservation.User.Email, ticket.Reservation.SkiPassType.Name, ticket.Reservation.SkiPassType.SkiResort.Name,
+                existing.ValidatedDate, existing.ValidatedAtUtc);
+
+        var validatedAt = DateTime.UtcNow;
+        db.SkiPassTicketValidations.Add(new SkiPassTicketValidation
+        {
+            TicketId = ticket.Id,
+            ValidatedDate = today,
+            ValidatedAtUtc = validatedAt,
+            ValidatedByUserId = operatorUserId
+        });
+        try
+        {
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+        }
+        catch (DbUpdateException)
+        {
+            await transaction.RollbackAsync();
+            return new(false, "Karta je već provjerena danas.", ticket.ReservationId, ticket.TicketNumber,
+                ticket.Reservation.User.Email, ticket.Reservation.SkiPassType.Name, ticket.Reservation.SkiPassType.SkiResort.Name, today);
+        }
+        return new(true, "Karta je važeća.", ticket.ReservationId, ticket.TicketNumber,
+            ticket.Reservation.User.Email, ticket.Reservation.SkiPassType.Name, ticket.Reservation.SkiPassType.SkiResort.Name,
+            today, validatedAt);
+    }
+
     public async Task<(IReadOnlyList<SkiPassAvailabilityDay>? Days, string? Error)> AvailabilityAsync(int typeId, DateOnly startDate)
     {
         var type = await db.SkiPassTypes.AsNoTracking().SingleOrDefaultAsync(x => x.Id == typeId && x.IsActive);

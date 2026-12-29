@@ -97,4 +97,15 @@ public sealed class SkiPassesController(SkiPassService skiPasses, SkiPassReserva
         var reservation = await reservations.GetAsync(id, userId);
         return reservation is null ? NotFound() : Ok(reservation);
     }
+
+    [HttpPost("validate")]
+    [Authorize(Roles = RoleNames.Admin + "," + RoleNames.TicketOperator)]
+    public async Task<IActionResult> ValidateQr([FromBody] ValidateSkiPassQrRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.QrCode) || request.QrCode.Length > 80)
+            return BadRequest(new { message = "Pošaljite QR kod karte." });
+        var operatorUserId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var result = await reservations.ValidateQrAsync(request.QrCode.Trim(), operatorUserId);
+        return result.Accepted ? Ok(result) : Conflict(result);
+    }
 }
